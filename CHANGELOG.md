@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.2.0 (beta)
+
+### Added
+- **Your drop rate** on quests that need items, once you've made five kills alone, with a guess at how many are left.
+- **Respawn timer**, measured from the monsters you see die and come back. It takes a while to appear.
+- **Update notices:** a chat line when someone in your guild or group has a newer Guided. It shares only the version number.
+- All three can be turned off in Settings.
+
+### Changed
+- Outside the written routes, quests in the same area are done in one loop with one trip back to hand them in. Travel is about 5 to 9% shorter in simulation.
+- The zone bar at the top looks like the button it is.
+
+### Fixed
+- The zone bar counted another zone's quests when your chosen route was somewhere else.
+- `/guided debug` showed the wrong version number.
+
 ## 1.1.0 (beta)
 
 First public release.

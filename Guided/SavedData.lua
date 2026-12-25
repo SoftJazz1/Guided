@@ -6,9 +6,9 @@ local accountDefaults = {
     settings = {
         detail = "beginner", switching = "ask", scale = 1, text = 1, opacity = 0.97,
         locked = false, hideInCombat = false, contrast = false, sounds = false,
-        milestones = true, checklist = true, autoPin = false, autoAccept = false, autoTurnIn = false, arrow = true, arrowSize = 72, targets = true, targetPing = false, outline = false, tags = false, width = 340, maxHeight = 640,
+        milestones = true, checklist = true, autoPin = false, autoAccept = false, autoTurnIn = false, arrow = true, arrowSize = 72, targets = true, targetPing = false, outline = false, tags = false, dropRate = true, respawnTimer = true, updates = true, width = 340, maxHeight = 640,
     },
-    window = {}, compact = {}, arrow = {}, targets = {},
+    window = {}, compact = {}, arrow = {}, targets = {}, drops = {}, respawn = {},
 }
 local characterDefaults = {
     setup = false, route = nil, lastRoute = nil, compactMode = false, hidden = false, paused = false,

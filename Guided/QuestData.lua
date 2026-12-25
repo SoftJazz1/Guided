@@ -555,6 +555,7 @@ function Data.CheckBags()
     return #out > 0 or before > 0
 end
 
+function Data.NpcName(id) return id and DB and DB.Npc.name(id) or nil end
 function Data.ForgetTargets() cache = {} end
 
 -- Matches a line in the quest log ("Kobold Vermin slain") to the thing it is about.

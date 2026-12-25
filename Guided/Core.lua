@@ -1,7 +1,7 @@
 -- Shared namespace, messages between modules, and error containment.
 local ADDON, G = ...
 _G.Guided = G
-G.name, G.version = ADDON, "0.4.0"
+G.name, G.version = ADDON, C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version") or "unknown"
 G.errors = {}
 
 function G.Print(text)

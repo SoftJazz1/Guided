@@ -254,6 +254,47 @@ local function finishHereFirst(list, route)
     end
 end
 
+-- Quests around the same place are done in one loop, with one trip back to hand them all in.
+-- A hand-in right here is simply done, and written routes already have their order.
+local function loopFirst(list)
+    local nearest, best, waiting = nil, nil, {}
+    for _, action in ipairs(list) do
+        if action.type == "turnin" and not action.position and worthHere(action) then
+            local yards = State.DistanceTo(action.place)
+            if yards then
+                nearest, best = math.min(nearest or yards, yards), math.max(best or action.score, action.score)
+                waiting[#waiting + 1] = action.place
+            end
+        end
+    end
+    if not nearest or nearest < 150 then return end
+    local function sameTrip(id)
+        local back = Data.Finisher(id)
+        if not (back and back.x) then return end
+        local land, north, west = API.World(back.map, back.x, back.y)
+        for _, place in ipairs(waiting) do
+            local other, n, w = API.World(place.map, place.x, place.y)
+            if land and land == other and (north - n) ^ 2 + (west - w) ^ 2 < 150 ^ 2 then return true end
+        end
+    end
+    local looping
+    for _, action in ipairs(list) do
+        if action.type == "objective" and not action.position and worthHere(action) and (action.level or 0) - State.level < 3 then
+            local yards = State.DistanceTo(action.place)
+            if yards and (yards < nearest + 150 or yards < 1000 and sameTrip(action.quest)) then
+                action.score, action.loop, looping = math.max(action.score, best + 1 + math.max(0, 2 - yards / 1000)), true, true
+            end
+        end
+    end
+    -- A new quest right beside you joins the loop.
+    for _, action in ipairs(looping and list or {}) do
+        if action.type == "accept" and not action.position and worthHere(action) and (action.level or 0) - State.level < 3 then
+            local yards = State.DistanceTo(action.place)
+            if yards and yards < 100 then action.score, action.loop = math.max(action.score, best + 4), true end
+        end
+    end
+end
+
 -- Everything worth doing now, best first.
 function Engine.Gather(includeSkipped)
     local list, route = {}, G.char.route
@@ -328,6 +369,7 @@ function Engine.Gather(includeSkipped)
     end
     settle(list, guide)
     finishHereFirst(list, route)
+    loopFirst(list)
     table.sort(list, function(a, b)
         if a.later ~= b.later then return b.later end
         if a.score ~= b.score then return a.score > b.score end
@@ -474,7 +516,7 @@ local function choose()
         end
         if current and not Engine.rethink then
             for _, action in ipairs(Engine.options) do
-                if action.key == current.key and enough(action) and (action.position or not top.position or begun(action))
+                if action.key == current.key and enough(action) and not (top.loop and action.type == "turnin" and not action.position) and (action.position or not top.position or begun(action))
                     and (top.score - action.score < 45 or action.type == "objective" and ((action.yards or 999) < 150 or begun(action))) then return action end
             end
         end
@@ -529,8 +571,13 @@ function Engine.RouteInfo()
         return { map = State.map, zone = State.zone, name = "Dungeon trip: " .. G.char.dungeon.name, done = done, total = total }
     end
     local map = G.char.route or (Engine.step and Engine.step.guide and Engine.step.guide.map) or State.map
-    local guide = map and Engine.GuideFor(map)
-    local info = { map = map, zone = API.MapName(map) or State.zone, done = 0, total = 0 }
+    -- Working in another zone than the chosen one: count the zone the player is really in.
+    local step, chosen = Engine.step, nil
+    if G.char.route and State.map and map ~= State.map and step and not step.position and step.place and step.place.map == State.map then
+        map, chosen = State.map, API.MapName(map)
+    end
+    local guide = map and not chosen and Engine.GuideFor(map)
+    local info = { chosen = chosen, map = map, zone = API.MapName(map) or State.zone, done = 0, total = 0 }
     if guide then
         info.name, info.guide = guide.name, guide
         local step = Engine.step
@@ -629,6 +676,7 @@ function Engine.Refresh(reason)
     if G.char.paused then G.Fire("STEP") return end
     State.Update()
     Tracker.Update()
+    G.Safe("drop rate", G.Stats.Count)
     local before = Engine.step
     Engine.options = Engine.Gather()
     if #Engine.options == 0 and next(G.char.skipped) then Engine.onlySkipped = #Engine.Gather(true) > 0 else Engine.onlySkipped = false end

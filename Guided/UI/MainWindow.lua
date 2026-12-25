@@ -5,7 +5,7 @@ local Data = G.Data
 local Style, W, Text = G.Style, G.W, G.StepText
 local Main = { open = {} }
 G.Main = Main
-local frame, distance, arrow
+local frame, distance, arrow, respawn
 
 local icons = { accept = "accept", turnin = "turnin", flight = "flight", level = "star", dead = "ghost", finished = "flag", data = "bag", tidy = "bag", loading = "logo", dungeon = "fight" }
 local targetIcons = { kill = "fight", loot = "bag", gather = "bag", buy = "bag", use = "target", talk = "talk", visit = "pin" }
@@ -44,7 +44,7 @@ end
 local function progressRows(flow, step)
     local quest = step.quest and Tracker.log[step.quest]
     if step.type ~= "objective" or not quest then return end
-    for _, o in ipairs(quest.objectives) do
+    for index, o in ipairs(quest.objectives) do
         local need, have = o.numRequired or 0, o.numFulfilled or 0
         local name = (o.text or ""):gsub("^%s*%d+/%d+%s*", ""):gsub("%s*:%s*%d+/%d+%s*$", "")
         local count = need > 1 and ("%d/%d"):format(have, need) or o.finished and "Done" or ""
@@ -55,6 +55,14 @@ local function progressRows(flow, step)
             flow:Gap(5)
             flow:Bar(have / need, o.finished and "success" or "accent", 3)
         end
+        local rate = not o.finished and G.Stats.DropText(step.quest, index, math.max(1, need - have))
+        if rate then flow:Gap(5) flow:Text({ text = rate, size = Style.size.label, color = "muted", indent = 21 }) end
+        flow:Gap(8)
+    end
+    local wait = G.Stats.RespawnText(step.target)
+    if wait then
+        flow:Icon("clock", 13, "muted", 0, 1)
+        respawn = flow:Text({ text = wait, size = Style.size.small, color = "soft", indent = 21, single = true })
         flow:Gap(8)
     end
     flow:Gap(2)
@@ -553,6 +561,10 @@ local function build()
         -- The travel stages mention distances and places, so they are written again as the player moves on.
         local at = Main.drawnAt
         if at and State.north and (State.north - at[1]) ^ 2 + (State.west - at[2]) ^ 2 > 50 ^ 2 then return Main.Draw() end
+        local step = Engine.step
+        local wait = step and step.type == "objective" and G.Stats.RespawnText(step.target)
+        if (wait and true or false) ~= Main.waiting then Main.waiting = wait and true or false return Main.Draw() end
+        if respawn and wait then respawn.label:SetText(wait) end
         distance.label:SetText(yards and Travel.YardsText(yards) or Nav.IsFar() and "Far away" or "")
     end)
 end
@@ -600,7 +612,7 @@ function Main.Draw()
     if view ~= "setup" and view ~= "reset" then
         local route = Engine.RouteInfo()
         -- Where the player is, and how far along. The route's own name is in the tooltip: some of its steps are in other zones.
-        info:Open({ pad = 0, padY = 4, fillAlpha = 0, edgeAlpha = 0, hot = "bg", tip = (route.name or route.zone) .. "\nClick to choose a different route", action = function() G.Panels.Routes() end })
+        info:Open({ pad = 10, padY = 7, fill = "surface", edgeAlpha = 0.8, hot = "raised", tip = (route.name or route.zone) .. (route.chosen and "\nYour chosen route: " .. route.chosen or "") .. "\nClick to choose a different route", action = function() G.Panels.Routes() end })
         info:Icon("chevron_right", 13, "muted", info.box.width - 13, 0)
         if route.total > 0 then
             local unit = route.guide and "Step" or "Quests done:"
@@ -618,7 +630,7 @@ function Main.Draw()
 
     frame.flow:Start(inner)
     frame.flow.box.x = Style.pad
-    distance, arrow, Main.drawnAt = nil, nil, nil
+    distance, arrow, respawn, Main.drawnAt = nil, nil, nil, nil
     views[view](frame.flow)
     local content = frame.flow:Finish() + 4
 

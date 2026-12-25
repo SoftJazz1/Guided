@@ -26,7 +26,7 @@ Guided reads your level, class, race and quests, then shows the next thing to do
 ## Install
 
 1. Close the game.
-2. Download **`Guided-1.1.0.zip`** from the [latest Guided release](https://github.com/SoftJazz1/Guided/releases/latest).
+2. Download the **`Guided`** zip from the [latest Guided release](https://github.com/SoftJazz1/Guided/releases/latest).
 3. Download **`QuestieDB-1.1.16-Forever.zip`** from the [QuestieDB release page](https://github.com/Questie/QuestieDB/releases/tag/v1.1.16). Guided reads its quest facts from it. You don't need Questie itself.
 4. Unzip both into `World of Warcraft\_forever_\Interface\AddOns`, so you have a `Guided` folder and a `QuestieDB` folder there.
 5. Start the game. On the character screen, open AddOns and check that both are ticked.
@@ -41,6 +41,8 @@ Close the game fully before you update, too. A `/reload` doesn't load new files.
 - **Movable arrow** in four sizes, with travel by foot, flight, boat and Hearthstone.
 - **Target buttons** that target the monster or person you need and mark it with a star.
 - **Flight points and town reminders:** vendor, repair, restock and train.
+- **Hunting facts:** your own drop rate and a respawn timer, measured while you play.
+- **Update notices** when someone in your guild or group has a newer version.
 - **Optional extras**, off at first: auto-accept, auto-hand-in, glowing quest goals and nameplate tags. Guided never picks a reward for you.
 - **Readable:** compact mode, text sizes, high contrast and three amounts of text.
 

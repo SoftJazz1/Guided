@@ -24,12 +24,19 @@ function on.PLAYER_LOGIN()
     G.Arrow.Create()
     G.Targets.Create()
     G.Safe("outline", G.Tags.ReadOutline)
+    G.Safe("version", G.Update.Start)
     G.Safe("settings page", G.Panels.RegisterWithGame)
     G.Start()
     Main.UpdateVisibility()
 end
 function on.PLAYER_ENTERING_WORLD() API.ForgetWorldCache() G.Fire("REFRESH", "entered world") end
-function on.NAME_PLATE_UNIT_ADDED(unit) G.Tags.Added(unit) end
+function on.NAME_PLATE_UNIT_ADDED(unit) G.Tags.Added(unit) G.Stats.Saw(unit) end
+function on.PLAYER_TARGET_CHANGED() G.Stats.Saw("target") end
+function on.UPDATE_MOUSEOVER_UNIT() G.Stats.Saw("mouseover") end
+function on.PARTY_KILL(attacker, victim) G.Stats.Killed(attacker, victim) end
+function on.UNIT_DIED(guid) G.Stats.Died(guid) end
+function on.CHAT_MSG_ADDON(prefix, text, channel) G.Update.Heard(prefix, text, channel) end
+function on.GROUP_JOINED() C_Timer.After(5, G.Update.Group) end
 function on.NAME_PLATE_UNIT_REMOVED(unit) G.Tags.Removed(unit) end
 function on.PLAYER_LOGOUT() G.LevelTimes.Count() end
 function on.TIME_PLAYED_MSG(total, onLevel) G.LevelTimes.Played(total, onLevel) G.Panels.Redraw() end

@@ -205,6 +205,7 @@ function pages.Guide(flow)
         { "Help buttons on each step", "Why?, More, and Help me get there.", s, "tips" },
         { "Town reminders", "Repair, sell and train while you're in town.", s, "checklist" },
         { "Pin each step on the map", "Replaces your own map pin.", s, "autoPin" },
+        { "Update notices", "A chat message when someone in your guild or group has a newer Guided. Shares only your version number.", s, "updates" },
         { "Milestones", "A chat message every 10 finished quests.", s, "milestones" },
     })
 end
@@ -215,6 +216,12 @@ function pages.Quests(flow)
     switches(flow, { { "Group quests", "For when you play with someone.", mine, "group", again }, { "Dungeon quests", "Between other quests too, not only on a dungeon trip.", mine, "dungeons", again } })
     choice(flow, "Harder quests, once the easy ones run out", mine, "harder", { { "2 up", 2, "Up to 2 levels above you. Hunting or another zone comes sooner." }, { "3 up", 3, "Up to 3 levels above you." },
         { "4 up", 4, "Up to 4 levels above you." }, { "5 up", 5, "Up to 5 levels above you. Turn it down if your class struggles alone." } }, function() G.char.stretch, G.char.stretchBy = nil, nil again() end)
+    flow:Text({ text = "While hunting", weight = "semibold" })
+    flow:Gap(7)
+    switches(flow, {
+        { "Drop rate", "Your own, after 5 kills alone.", s, "dropRate" },
+        { "Respawn timer", "Measured as you play, so it takes a while to appear.", s, "respawnTimer" },
+    })
     flow:Text({ text = "Do it for me", weight = "semibold" })
     flow:Gap(7)
     switches(flow, {
