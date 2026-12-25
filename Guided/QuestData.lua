@@ -72,8 +72,14 @@ local function enemyCity(map) return map ~= nil and HOSTILE[State.faction] ~= ni
 
 -- Picks the most useful spot from every place something appears: close to the player if it is
 -- in their zone, otherwise where the most of them stand together.
+local BLACKROCK_MOUNTAIN, BLACKROCK_DEPTHS = 10074, 1584
 local function choose(spawns, preferMap)
     local best, bestScore
+    -- Inside the mountain, spots belong to a map of their own, so the way in is shown.
+    if spawns and spawns[BLACKROCK_MOUNTAIN] then
+        best = dungeonPlace(BLACKROCK_DEPTHS)
+        if best then best.dungeon, best.rough = nil, true return best, 0 end
+    end
     for area, points in pairs(spawns or {}) do
         local map = areaToMap[area]
         if map and map ~= 0 and points[1] and not enemyCity(map) then
@@ -144,7 +150,8 @@ local function isFriend(npc)
 end
 
 -- One record per quest this character could ever do.
-local function build(id, hidden)
+-- chained: part of a long chain the player follows on purpose, so starts inside a dungeon are fine.
+local function build(id, hidden, chained)
     local Q = DB.Quest
     local races, classes = Q.requiredRaces(id), Q.requiredClasses(id)
     if not G.HasMask(races, raceMask) then return end
@@ -152,7 +159,7 @@ local function build(id, hidden)
     local special, sort = Q.specialFlags(id) or 0, Q.zoneOrSort(id) or 0
     if special % 2 == 1 or hidden[id] == true then return end
     -- Season of Discovery numbers. The ones nobody has been seen earning experience from in Forever are left out.
-    if id >= 78000 and id < 86000 and next(xpRows) and not xpRows[id] then return end
+    if not chained and id >= 78000 and id < 86000 and next(xpRows) and not xpRows[id] then return end
     local name = Q.name(id)
     if not name or name:find("^%[") or name:find("DEPRECATED") then return end
     local skill, minRep, maxRep = Q.requiredSkill(id), Q.requiredMinRep(id), Q.requiredMaxRep(id)
@@ -164,7 +171,7 @@ local function build(id, hidden)
     if not item then
         if not (starts[1] or starts[2]) then return end
         start = firstPerson(starts)
-        if not (start and start.map and start.x) or start.dungeon or enemyCity(start.map) then return end
+        if not (start and start.map and start.x) or start.dungeon and not chained or enemyCity(start.map) then return end
     end
     local factionOK = true
     if start and start.kind == "npc" then
@@ -181,6 +188,14 @@ local function build(id, hidden)
         startingWith = Q.availableStartingWith(id) or 0, blockedBy = Q.disabledByQuest(id) or 0,
         area = sort > 0 and sort or nil,
     }
+end
+
+-- Any quest this character could do, also the ones left out of normal routes.
+local records = {}
+function Data.Record(id)
+    if Data.quests[id] then return Data.quests[id] end
+    if records[id] == nil then records[id] = DB and DB.Quest.Exists(id) and G.Safe("quest " .. id, build, id, {}, true) or false end
+    return records[id] or nil
 end
 
 -- Experience for handing in a quest at the player's level, or nil when it isn't known.
@@ -351,7 +366,7 @@ local function itemTarget(item, preferMap)
                     list[#list + 1] = place.name
                 end
                 if place.x and (not best or (place.map == preferMap and best.map ~= preferMap)
-                    or (best.dungeon and not place.dungeon)) then best = place end
+                    or (best.dungeon and not place.dungeon and not place.elite)) then best = place end
             end
         end
     end
@@ -373,6 +388,8 @@ local function itemTarget(item, preferMap)
     end
     return { type = best and best.kind == "object" and "gather" or "loot", name = name, from = sources, place = best, npcs = #near > 0 and near or far }
 end
+
+function Data.ItemSource(item) return itemTarget(item, State.map) end
 
 -- Everything a quest asks for, with places. Results are cached per quest and zone.
 local cache = {}
@@ -553,6 +570,15 @@ function Data.CheckBags()
     local before = #Data.carried
     Data.carried = out
     return #out > 0 or before > 0
+end
+
+-- Does a quest have something to do before it is handed in? An item you're only asked to carry doesn't count.
+function Data.HasGoals(id)
+    if not (DB and DB.Quest.Exists(id)) then return false end
+    local wanted, carried = DB.Quest.objectives(id) or {}, DB.Quest.sourceItemId(id)
+    for _, kind in ipairs({ 1, 2, 5 }) do if wanted[kind] and next(wanted[kind]) then return true end end
+    for _, entry in ipairs(wanted[3] or {}) do if entry[1] ~= carried then return true end end
+    return DB.Quest.triggerEnd(id) ~= nil
 end
 
 function Data.NpcName(id) return id and DB and DB.Npc.name(id) or nil end

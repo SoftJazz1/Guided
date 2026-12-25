@@ -379,7 +379,7 @@ function Engine.Gather(includeSkipped)
 end
 
 local titles = {
-    accept = function(s) return s.place.kind == "object" and ("Find %s"):format(s.place.name or "the quest item") or ("Speak to %s"):format(s.place.name or "the quest giver") end,
+    accept = function(s) if s.item then return "Find " .. s.item end return s.place.kind == "object" and ("Find %s"):format(s.place.name or "the quest item") or ("Speak to %s"):format(s.place.name or "the quest giver") end,
     turnin = function(s)
         -- "Return" only when it is the same person who gave the quest.
         local from, who = Data.Starter(s.quest), s.place.name or "the quest giver"
@@ -424,7 +424,7 @@ local function dress(step)
             if #step.nearby < 2 and other.key ~= step.key and other.place.x and n and enough(other) and not other.group then
                 local c2, n2, w2 = API.World(other.place.map, other.place.x, other.place.y)
                 if c2 == c and n2 and (n - n2) ^ 2 + (w - w2) ^ 2 < 120 ^ 2 then
-                    step.nearby[#step.nearby + 1] = { title = other.type == "accept" and ("Pick up “%s”"):format(other.questName) or other.type == "turnin" and ("Hand in “%s”"):format(other.questName) or titles[other.type](other), type = other.type, key = other.key }
+                    step.nearby[#step.nearby + 1] = { title = other.type == "accept" and ("Pick up “%s”"):format(other.questName) or other.type == "turnin" and ("Hand in “%s”"):format(other.questName) or titles[other.type](other), type = other.type, key = other.key, part = G.Journeys.Tag(other.quest, true) }
                 end
             end
         end
@@ -496,6 +496,8 @@ local function choose()
     end
     local trip = G.Dungeons.Step()
     if trip then return trip end
+    local journey = G.Journeys.Step()
+    if journey then return journey end
     -- The player chose to stay and hunt. That lasts for one level, or until they leave the zone.
     local hunt = G.char.hunt
     if hunt and not State.inDungeon and (hunt.map ~= State.map or State.level >= hunt.goal) then G.char.hunt, hunt = nil, nil end
@@ -570,6 +572,10 @@ function Engine.RouteInfo()
         local done, total = G.Dungeons.Progress()
         return { map = State.map, zone = State.zone, name = "Dungeon trip: " .. G.char.dungeon.name, done = done, total = total }
     end
+    if Engine.step and Engine.step.journey then
+        local journey = G.Journeys.Running()
+        if journey then return { map = State.map, zone = State.zone, name = journey.name, journey = true, done = (G.Journeys.Status(journey)), total = journey.total } end
+    end
     local map = G.char.route or (Engine.step and Engine.step.guide and Engine.step.guide.map) or State.map
     -- Working in another zone than the chosen one: count the zone the player is really in.
     local step, chosen = Engine.step, nil
@@ -624,7 +630,7 @@ end
 -- unless they picked automatic switching.
 local function suggest()
     Engine.suggestion = nil
-    if Engine.step.hunting or Engine.step.trip or Data.status ~= "ready" or State.dead or State.inDungeon or G.settings.switching == "manual" or G.char.following then return end
+    if Engine.step.hunting or Engine.step.trip or Engine.step.journey or Data.status ~= "ready" or State.dead or State.inDungeon or G.settings.switching == "manual" or G.char.following then return end
     local kind = Engine.step.type
     local far = kind == "accept" and not Engine.step.position and Engine.step.place.map ~= (G.char.route or State.map) and not Engine.forced
     -- Between chapters of a written route, the next one is offered straight away.
@@ -710,7 +716,7 @@ function Engine.Refresh(reason)
     -- Nothing left here: staying to hunt is offered next to moving on, if there is a spot that suits the level.
     local over = step.type == "finished" or step.type == "level" or Engine.suggestion and Engine.suggestion.map ~= State.map
         or step.quest and step.place.map ~= State.map and State.map == G.char.route
-    Engine.hunt = over and Engine.dry and not step.hunting and not step.trip and not State.dead and not State.inDungeon and not G.char.following and State.level >= 10 and State.level < 60
+    Engine.hunt = over and Engine.dry and not step.hunting and not step.trip and not step.journey and not State.dead and not State.inDungeon and not G.char.following and State.level >= 10 and State.level < 60
         and not cities[State.map or 0] and Data.HuntingSpot() or nil
     G.Fire("STEP")
 end
@@ -822,7 +828,7 @@ function Engine.SetRoute(map, quiet)
         G.char.picked = turn and turn.map ~= map and map or nil
     end
     G.char.route, Engine.suggestion = map, nil
-    if not quiet then G.char.following, G.char.hunt = nil, nil end
+    if not quiet then G.char.following, G.char.hunt, G.char.journey = nil, nil, nil end
     if not quiet then Engine.Rethink("route changed") else Engine.rethink = true Engine.Queue("route changed") end
 end
 function Engine.PreviousRoute()

@@ -27,6 +27,7 @@ G.Tasks = {
     [4784] = { tip = "Drain Soul on a dying enemy gives the shard." },
     [1838] = { tip = "Iron Bars are smelted by miners. Buy them or ask one." },
     [1796] = { tip = "Made by tailors. Buy it or ask one." },
+    [8950] = { tip = "Large Brilliant Shards come from enchanters or the auction house." },
     [91696] = { { 24.0, 63.7, "the den's way out" }, tip = "Escort. Clear the way out first." },
     [91698] = { tip = "The wardens drop the key." },
     [91770] = { tip = "Use the poultice on Fraxinus." },

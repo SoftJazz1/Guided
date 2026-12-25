@@ -81,6 +81,12 @@ local function card(flow, step, reviewing)
     flow:Gap(8)
     flow:Text({ text = step.title, size = Style.size.objective, weight = "bold" })
     flow:Gap(7)
+    local part = G.Journeys.Tag(step.quest)
+    if part then
+        flow:Icon("star", 13, "warning", 0, 1)
+        flow:Text({ text = part, size = Style.size.small, weight = "semibold", color = "warning", indent = 20 })
+        flow:Gap(7)
+    end
     if reviewing and step.quest then
         flow:Text({ text = "“" .. step.questName .. "” is " .. Tracker.StateOf(step.quest) .. ". The arrow still points to your current step.", color = "soft" })
         flow:Gap(10)
@@ -138,6 +144,7 @@ local function card(flow, step, reviewing)
             step.type ~= "tidy" and { text = "Show on Map", icon = "map", kind = "primary", off = not step.place.x, action = Nav.ShowOnMap } or false,
             extras() and { text = "Why?", kind = Main.open.why and "help" or "normal", action = toggle("why") } or false,
             extras() and step.quest and { text = "More", kind = Main.open.more and "help" or "normal", action = toggle("more") } or false,
+            step.journey and { text = "Pause journey", tip = "Goes back to the normal guide. Start it again from the zone bar, Journeys.", action = G.Journeys.Stop } or false,
             step.trip and { text = "End this trip", tip = "Goes back to the normal guide. You keep your quests.", action = G.Dungeons.Stop } or false,
         })
     end
@@ -214,7 +221,7 @@ function views.step(flow)
         flow:Text({ text = "YOU FOUND A QUEST", size = Style.size.label, weight = "semibold", color = "warning" })
         flow:Gap(6)
         flow:Icon("bag", 13, "warning", 0, 1)
-        flow:Text({ text = ("Open your bags and right-click %s to start “%s”."):format(found.itemName or "the item", found.questName), size = Style.size.small, indent = 21 })
+        flow:Text({ text = ("Open your bags and right-click %s to start “%s”."):format(found.itemName or "the item", found.questName) .. (G.Journeys.Tag(found.quest) and Style.Hex("warning") .. " " .. G.Journeys.Tag(found.quest) .. ".|r" or ""), size = Style.size.small, indent = 21 })
         flow:Close() flow:Gap(10)
     end
     card(flow, step, reviewing)
@@ -249,7 +256,7 @@ function views.step(flow)
         for _, other in ipairs(step.nearby) do
             flow:Gap(6)
             flow:Icon(Main.IconFor(other), 13, "soft", 0, 1)
-            flow:Text({ text = other.title, size = Style.size.small, color = "soft", indent = 21 })
+            flow:Text({ text = other.title .. (other.part and Style.Hex("warning") .. "  " .. other.part .. "|r" or ""), size = Style.size.small, color = "soft", indent = 21 })
         end
         flow:Close()
     end
@@ -383,6 +390,8 @@ local function questRow(flow, action, chosen, onClick)
     flow:Text({ text = ({ accept = "New quest", turnin = "Ready to hand in", objective = "In your quest log" })[action.type]
         .. (action.level and action.level > 0 and ", level " .. action.level or "") .. ", " .. where .. (action.group and ", for a group" or ""),
         size = Style.size.small, color = "muted", indent = 24 })
+    local part = G.Journeys.Tag(action.quest)
+    if part then flow:Gap(2) flow:Text({ text = part, size = Style.size.small, weight = "semibold", color = "warning", indent = 24 }) end
     flow:Close()
 end
 
@@ -619,7 +628,7 @@ function Main.Draw()
             local count = route.guide and math.min(route.done + 1, route.total) or route.done
             info:Text({ text = ("%s %d of %d"):format(unit, count, route.total), size = Style.size.label, color = "muted", align = "RIGHT", right = 18, float = true })
         end
-        info:Text({ text = State.zone or route.zone, size = Style.size.label, color = "muted", right = 138, single = true })
+        info:Text({ text = route.journey and route.name or State.zone or route.zone, size = Style.size.label, color = "muted", right = 138, single = true })
         info:Gap(7)
         info:Bar(route.total > 0 and route.done / route.total or 0, "accent", 4)
         info:Close()

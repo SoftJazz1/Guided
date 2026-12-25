@@ -19,6 +19,9 @@ end
 local make = {}
 
 function make.accept(step, detail)
+    if step.item then
+        return ("%s drops from enemies%s. Right-click it in your bags to start “%s”."):format(step.item, step.place.dungeon and " in " .. step.place.dungeon or "", step.questName)
+    end
     local who = step.place.name or "the quest giver"
     if detail == "experienced" then return ("Accept “%s”."):format(step.questName) end
     if step.place.kind == "object" then
@@ -111,7 +114,7 @@ function Text.For(step, detail)
     -- Special tasks: what the game says to do, then our own tip. Experienced players get the tip alone.
     if step.type == "objective" then
         local kind, task = step.target and step.target.type, G.Tasks[step.quest]
-        if not (kind == "kill" or kind == "loot" or kind == "gather" or kind == "buy") then words = detail == "experienced" and task and task.tip or G.Data.Instruction(step.quest) or words end
+        if G.Journeys.Tag(step.quest) or not (kind == "kill" or kind == "loot" and step.place.map or kind == "gather" or kind == "buy") then words = detail == "experienced" and task and task.tip or G.Data.Instruction(step.quest) or words end
         if task and task.tip and words ~= task.tip then words = words .. "\n" .. task.tip end
         if step.place.rough then words = words .. " Marker is approximate." end
     end

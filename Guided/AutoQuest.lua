@@ -28,7 +28,7 @@ end
 local function worthTaking(id, trivial, repeatable)
     if trivial or repeatable or not id or id == 0 then return false end
     if not (G.Data.status == "ready" and G.Data.quests[id]) then return true end
-    if G.Dungeons.Wants(id) then return true end
+    if G.Dungeons.Wants(id) or G.Journeys.Wants(id) then return true end
     local needs = G.Data.Demands(id)
     if needs.dungeon and not G.char.prefs.dungeons then return false end
     return not needs.group or needs.dungeon or G.char.prefs.group
@@ -82,12 +82,12 @@ end
 function Auto.Progress()
     local id = GetQuestID()
     -- Trades you can repeat aren't in the quest log, so they never use up your items by themselves.
-    if not wants("autoTurnIn") or not C_QuestLog.IsOnQuest(id) or not IsQuestCompletable() or not free() then return end
+    if not wants("autoTurnIn") or not C_QuestLog.IsOnQuest(id) or not IsQuestCompletable() or not free() or G.Journeys.TakesGear(id) then return end
     soon(id, CompleteQuest)
 end
 
 function Auto.Reward()
     local choices, id = GetNumQuestChoices(), GetQuestID()
-    if not wants("autoTurnIn") or not C_QuestLog.IsOnQuest(id) or choices > 1 or not free() then return end
+    if not wants("autoTurnIn") or not C_QuestLog.IsOnQuest(id) or choices > 1 or not free() or G.Journeys.TakesGear(id) then return end
     soon(id, function() GetQuestReward(choices) end)
 end

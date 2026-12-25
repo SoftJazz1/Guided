@@ -38,6 +38,7 @@ Close the game fully before you update, too. A `/reload` doesn't load new files.
 - **Start at any level.** Guided finds the chapter that fits you, and catches up after dungeons, breaks or quests done out of order.
 - **Planned routes** for each starting area, then shared chapters to 60, including Mount Hyjal and the Riverglades.
 - **Dungeon trips** collect a dungeon's quests, lead you to the entrance, then to every hand-in.
+- **Journeys:** the Onyxia and Molten Core attunements and the tier 0.5 set, quest by quest. Their quests are labelled wherever you meet one.
 - **Movable arrow** in four sizes, with travel by foot, flight, boat and Hearthstone.
 - **Target buttons** that target the monster or person you need and mark it with a star.
 - **Flight points and town reminders:** vendor, repair, restock and train.
@@ -53,7 +54,7 @@ Close the game fully before you update, too. A `/reload` doesn't load new files.
 | Command | What it does |
 |---|---|
 | `/guided lost` | Works out where you are and what to do |
-| `/guided routes` | Choose a route or a dungeon |
+| `/guided routes` | Choose a route, a dungeon or a journey |
 | `/guided skip` | Skip this step |
 | `/guided compact` | Switch to the small window |
 | `/guided settings` | Open the settings |

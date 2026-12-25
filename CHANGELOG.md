@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.3.0 (beta)
+
+### Added
+- **Journeys**, a new tab next to Zones and Dungeons: the Onyxia attunement, the Molten Core attunement and the tier 0.5 set, for both sides and every class. Guided leads you from the first quest to the last.
+- **A label on every quest that belongs to one**, such as "Onyxia attunement, quest 3 of 16", wherever the quest shows up.
+- A chat message when you reach the level for one. It can be turned off in Settings.
+
+### Changed
+- Quests that trade set pieces are never handed in automatically.
+
+### Fixed
+- A quest whose goals were still loading could be shown as ready to hand in.
+- People inside Blackrock Mountain are now marked at the way in. The old marker was wrong.
+
+### Known limits
+- Journeys are tested in simulation, not yet in the game. Molten Core may not be open yet.
+
 ## 1.2.0 (beta)
 
 ### Added

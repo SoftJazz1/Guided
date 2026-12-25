@@ -19,7 +19,8 @@ function Tracker.Update()
             if not objective.finished then open = open + 1 end
         end
         -- Delivery quests have nothing to count: they can be handed in straight away.
-        quest.ready = quest.ready or open == 0
+        -- But if the game lists no goals for a quest that has some, they just haven't loaded yet.
+        quest.ready = quest.ready or open == 0 and (#quest.objectives > 0 or not G.Data.HasGoals(quest.id))
         log[quest.id], count = quest, count + 1
         Tracker.abandoned[quest.id] = nil
     end

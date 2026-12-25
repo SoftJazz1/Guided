@@ -65,18 +65,57 @@ local function dungeonCards(flow, f)
     end
 end
 
+-- Attunements and the tier 0.5 set.
+local function journeyCards(flow, f)
+    local running = G.Journeys.Running()
+    for _, journey in ipairs(G.Journeys.List()) do
+        local done, now = G.Journeys.Status(journey)
+        local mine, first, finished = running == journey, now[1], done == journey.total
+        local early = State.level < journey.level
+        flow:Open({ pad = 14, fill = mine and "raised" or "surface", edge = mine and "accent" or "border", edgeAlpha = mine and 0.7 or 1 })
+        flow:Text({ text = finished and "Finished" or early and "From level " .. journey.level or ("%d of %d"):format(done, journey.total), size = Style.size.small, weight = "semibold",
+            color = finished and "success" or early and "muted" or "accent", align = "RIGHT", float = true, lift = 1 })
+        flow:Text({ text = journey.name, size = 15, weight = "semibold", right = 110 })
+        flow:Gap(4)
+        flow:Text({ text = journey.goal .. (#journey.places > 0 and " Goes through " .. table.concat(journey.places, ", ") .. "." or "") .. (journey.group and " Bring a group." or ""), size = Style.size.small, color = "soft" })
+        if not finished then
+            if journey.note then flow:Gap(4) flow:Text({ text = journey.note, size = Style.size.small, color = "muted" }) end
+            flow:Gap(8)
+            flow:Bar(done / journey.total, "accent", 3)
+            if not early and first then
+                local quest = Data.Record(first.id)
+                local where = quest.start and API.MapName(quest.start.map)
+                local gone = G.char.unavailable[first.id]
+                flow:Gap(9)
+                flow:Text({ text = gone and ("“%s” wasn't offered last time you looked."):format(quest.name) or ("Next: %s%s"):format(quest.name, first.active and ", in your log" or first.why and ", " .. first.why or where and ", " .. where or ""),
+                    size = Style.size.small, color = gone and "warning" or "text" })
+                flow:Gap(11)
+                flow:Buttons({ mine and not gone and { text = "Pause journey", action = function() G.Journeys.Stop() f:Hide() end }
+                    or { text = gone and "Look again" or done > 0 and "Continue" or "Start", off = first.why ~= nil and not gone, action = function() G.Journeys.Start(journey) f:Hide() end } })
+            end
+        end
+        flow:Close()
+        flow:Gap(9)
+    end
+end
+
+local ABOUT = { dungeons = "For a group. Guided collects the quests, takes you there, then hands them in. Experience is for the quests alone.",
+    journeys = "Long quest chains with one big reward. Guided leads you through every quest, and marks them wherever you meet one." }
 function Panels.Routes()
     local f = window("Routes", "Choose a route", 460)
     if not f:IsShown() or f.first == nil then f.first, f.all = true, false end
     f:Show()
     f.Redraw = Panels.Routes
     draw(f, 460, function(flow)
-        flow:Text({ text = f.trips and "For a group. Guided collects the quests, takes you there, then hands them in. Experience is for the quests alone." or ("Based on level %d, your finished quests and where you are."):format(State.level), color = "soft" })
+        flow:Text({ text = f.trips and ABOUT.dungeons or f.journeys and ABOUT.journeys or ("Based on level %d, your finished quests and where you are."):format(State.level), color = "soft" })
         flow:Gap(12)
-        flow:Buttons({ { text = "Zones", icon = "map", kind = f.trips and "normal" or "help", action = function() f.trips = false f.scroll:SetVerticalScroll(0) Panels.Routes() end },
-            { text = "Dungeons", icon = "fight", kind = f.trips and "help" or "normal", action = function() f.trips = true f.scroll:SetVerticalScroll(0) Panels.Routes() end } })
+        local function tab(trips, journeys) return function() f.trips, f.journeys = trips, journeys f.scroll:SetVerticalScroll(0) Panels.Routes() end end
+        flow:Buttons({ { text = "Zones", icon = "map", kind = (f.trips or f.journeys) and "normal" or "help", action = tab(false, false) },
+            { text = "Dungeons", icon = "fight", kind = f.trips and "help" or "normal", action = tab(true, false) },
+            { text = "Journeys", icon = "star", kind = f.journeys and "help" or "normal", action = tab(false, true) } })
         flow:Gap(12)
         if f.trips and Data.status == "ready" then return dungeonCards(flow, f) end
+        if f.journeys and Data.status == "ready" then return journeyCards(flow, f) end
         flow:Buttons({ { text = "Find My Place", icon = "logo", kind = "primary", action = function() G.char.route = nil Engine.FindMyPlace() f:Hide() end },
             { text = "Stay Here", action = function() f:Hide() end },
             { text = "Previous Route", off = #G.char.routeHistory == 0, action = function() Engine.PreviousRoute() Panels.Routes() end } })
@@ -206,6 +245,7 @@ function pages.Guide(flow)
         { "Town reminders", "Repair, sell and train while you're in town.", s, "checklist" },
         { "Pin each step on the map", "Replaces your own map pin.", s, "autoPin" },
         { "Update notices", "A chat message when someone in your guild or group has a newer Guided. Shares only your version number.", s, "updates" },
+        { "Journey news", "A chat message when you can start an attunement or the tier 0.5 set.", s, "journeyNews" },
         { "Milestones", "A chat message every 10 finished quests.", s, "milestones" },
     })
 end
