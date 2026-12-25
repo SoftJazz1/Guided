@@ -1,0 +1,86 @@
+<div align="center">
+
+# Guided
+
+**One clear leveling step at a time for World of Warcraft: Forever.**
+
+[![Release](https://img.shields.io/github/v/release/SoftJazz1/Guided?label=download&color=69A7FF)](https://github.com/SoftJazz1/Guided/releases/latest)
+![Game version](https://img.shields.io/badge/WoW%20Forever-1.60.1-F2B85A)
+![Status](https://img.shields.io/badge/status-beta-42C993)
+
+</div>
+
+Guided reads your level, class, race and quests, then shows the next thing to do and how to get there. It has written routes from 1 to 60 for Alliance and Horde.
+
+> [!NOTE]
+> **This is a beta and playtesters are welcome.** The routes were tested by simulated characters playing from 1 to 60. Nobody has walked a whole route in the game yet.
+
+![Guided's main window, arrow and target buttons](docs/images/targets.png)
+
+| Routes | Dungeon trips | Settings |
+|---|---|---|
+| ![Choosing a route](docs/images/routes.png) | ![Choosing a dungeon trip](docs/images/dungeons.png) | ![Quest settings](docs/images/settings_quests.png) |
+
+<sub>Pictures are drawn from the addon's code by a test tool. They are not in-game screenshots.</sub>
+
+## Install
+
+1. Close the game.
+2. Download **`Guided-1.1.0.zip`** from the [latest Guided release](https://github.com/SoftJazz1/Guided/releases/latest).
+3. Download **`QuestieDB-1.1.16-Forever.zip`** from the [QuestieDB release page](https://github.com/Questie/QuestieDB/releases/tag/v1.1.16). Guided reads its quest facts from it. You don't need Questie itself.
+4. Unzip both into `World of Warcraft\_forever_\Interface\AddOns`, so you have a `Guided` folder and a `QuestieDB` folder there.
+5. Start the game. On the character screen, open AddOns and check that both are ticked.
+
+Close the game fully before you update, too. A `/reload` doesn't load new files.
+
+## Features
+
+- **Start at any level.** Guided finds the chapter that fits you, and catches up after dungeons, breaks or quests done out of order.
+- **Planned routes** for each starting area, then shared chapters to 60, including Mount Hyjal and the Riverglades.
+- **Dungeon trips** collect a dungeon's quests, lead you to the entrance, then to every hand-in.
+- **Movable arrow** in four sizes, with travel by foot, flight, boat and Hearthstone.
+- **Target buttons** that target the monster or person you need and mark it with a star.
+- **Flight points and town reminders:** vendor, repair, restock and train.
+- **Optional extras**, off at first: auto-accept, auto-hand-in, glowing quest goals and nameplate tags. Guided never picks a reward for you.
+- **Readable:** compact mode, text sizes, high contrast and three amounts of text.
+
+## Commands
+
+`/guided` opens or closes the window. Useful extras:
+
+| Command | What it does |
+|---|---|
+| `/guided lost` | Works out where you are and what to do |
+| `/guided routes` | Choose a route or a dungeon |
+| `/guided skip` | Skip this step |
+| `/guided compact` | Switch to the small window |
+| `/guided settings` | Open the settings |
+| `/guided debug` | Make a report to paste into an issue |
+| `/guided help` | Help |
+
+## Report a problem
+
+[Open an issue](https://github.com/SoftJazz1/Guided/issues/new/choose) with the quest name and a screenshot. The `/guided debug` report helps too; it leaves out your name, realm and account. Check your screenshot for character names and chat before you post it.
+
+## Known limits
+
+- **The Horde routes have only been simulated.** Horde feedback is especially useful.
+- The arrow is a straight line. It can't see hills, water, walls or floors.
+- Routes use quests up to four levels above you. If your class struggles alone, lower the limit in Settings, Quests.
+- A few quests in the data may not exist in the game. Use More, then "It isn't here".
+- You may have to hunt a little near 60 if quests take fewer fights than planned.
+- No routes inside dungeons and no gear advice.
+- English only. Quest and character names follow the game's language.
+
+## Credits
+
+- **Quest facts:** [QuestieDB](https://github.com/Questie/QuestieDB) by the Questie team, a separate addon that isn't included here. The routes were planned with its data.
+- **Some task places:** player recordings on [foreverdb.net](https://foreverdb.net).
+- **Planning references:** the RestedXP guides, for which zones suit which levels, and the player-made "Free Guides" Riverglades pack, which also supplied some map locations. None of their guide text is included.
+- **Font:** [Inter](https://github.com/rsms/inter), under the [SIL Open Font License](Guided/Media/Fonts/Inter-LICENSE.txt).
+
+Guided is a fan project. It isn't affiliated with or endorsed by Blizzard Entertainment.
+
+## License
+
+No license has been chosen yet, so all rights are reserved. You're welcome to download Guided, play with it and report problems. The Inter font keeps its own license.

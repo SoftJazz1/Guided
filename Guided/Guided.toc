@@ -1,0 +1,48 @@
+## Interface: 16001
+## Title: |cff69a7ffGuided|r
+## Notes: Friendly, step-by-step leveling help. It always tells you what to do next and how to get there.
+## Author: Guided
+## Version: 1.1.0
+## Category: Quests
+## IconTexture: Interface\AddOns\Guided\Media\logo.tga
+## OptionalDeps: QuestieDB, Questie, TomTom
+## SavedVariables: GuidedDB
+## SavedVariablesPerCharacter: GuidedCharDB
+## AddonCompartmentFunc: Guided_OnCompartmentClick
+## X-Curse-Project-Dependencies: questiedb
+
+Core.lua
+Compat.lua
+SavedData.lua
+LevelTimes.lua
+CharacterState.lua
+TaskPlaces.lua
+QuestData.lua
+QuestTracker.lua
+TravelData.lua
+TripTimes.lua
+TripTimesHorde.lua
+TravelPlanner.lua
+RouteSelector.lua
+Dungeons.lua
+Guides\Chapter.lua
+Guides\Alliance_1_20.lua
+Guides\Alliance_20_60.lua
+Guides\Hyjal.lua
+Guides\Horde_1_20.lua
+Guides\Horde_20_60.lua
+StepText.lua
+GuideEngine.lua
+BeginnerHelp.lua
+Navigation.lua
+UI\Style.lua
+UI\Widgets.lua
+UI\MainWindow.lua
+UI\Panels.lua
+UI\Compact.lua
+UI\Arrow.lua
+UI\Targets.lua
+UI\Tags.lua
+Debug.lua
+AutoQuest.lua
+Events.lua

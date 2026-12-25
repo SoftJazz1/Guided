@@ -1,0 +1,327 @@
+-- Route selection, settings, and the copyable report. All three share one window style.
+local _, G = ...
+local API, State, Engine, Selector, Data = G.API, G.State, G.Engine, G.Selector, G.Data
+local Style, W = G.Style, G.W
+local Panels = {}
+G.Panels = Panels
+local windows, current = {}, nil
+
+local function window(name, title, width)
+    local f = windows[name]
+    if not f then
+        f = W.Window("Guided" .. name, width, "HIGH")
+        f.heading = W.Label(f, 16, "bold")
+        f.heading:SetPoint("TOPLEFT", 18, -17)
+        f.close = W.IconButton(f, "close", "Close", function() f:Hide() end)
+        f.close:SetPoint("TOPRIGHT", -12, -12)
+        local head = CreateFrame("Frame", nil, f)
+        head:SetPoint("TOPLEFT") head:SetPoint("TOPRIGHT", -44, 0) head:SetHeight(48)
+        W.Movable(f, head, "panel" .. name)
+        G.db["panel" .. name] = {}
+        f:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
+        tinsert(UISpecialFrames, "Guided" .. name) -- Escape closes it
+        windows[name] = f
+    end
+    f.heading:Look()
+    f.heading:SetText(title)
+    f:SetScale(G.settings.scale)
+    f:Color("bg", "border", math.max(G.settings.opacity, 0.96), 1)
+    return f
+end
+function Panels.SettingsOpen() return windows.Settings ~= nil and windows.Settings:IsShown() end
+local function draw(f, width, fill)
+    f:SetWidth(width)
+    f.flow:Start(width - 36)
+    f.flow.box.x = 18
+    fill(f.flow)
+    f:Fit(f.flow:Finish() + 2, 54, 18, 620)
+end
+
+------------------------------------------------------------------------------------------ routes
+
+-- Dungeons worth a trip at this level: one button gathers their quests, then leads there and back.
+local function dungeonCards(flow, f)
+    local trips = G.Dungeons.List()
+    if #trips == 0 then flow:Text({ text = "No dungeon has two or more quests for you right now.", color = "soft" }) flow:Gap(9) end
+    local need = UnitXPMax and UnitXPMax("player") or 0
+    for index, trip in ipairs(trips) do
+        if index > 6 then break end
+        local mine = G.char.dungeon and G.char.dungeon.name == trip.name
+        flow:Open({ pad = 14 })
+        if trip.xp > 0 and need > 0 then
+            flow:Text({ text = ("%s%d%% of a level"):format(trip.unknown and "over " or "", math.max(1, G.Round(100 * trip.xp / need))), size = Style.size.small, weight = "semibold", color = "success", align = "RIGHT", float = true, lift = 1 })
+        end
+        flow:Text({ text = trip.name, size = 15, weight = "semibold", right = 130 })
+        flow:Gap(4)
+        local names = {}
+        for _, map in ipairs(trip.zones) do names[#names + 1] = API.MapName(map) end
+        flow:Text({ text = ("%d quests, levels %d to %d%s"):format(trip.count, trip.low, trip.high, trip.prepare > 0 and (", plus %d to do first"):format(trip.prepare) or ""), size = Style.size.small, color = "soft" })
+        if #names > 0 then flow:Gap(3) flow:Text({ text = "Pick up in " .. table.concat(names, ", ") .. ".", size = Style.size.small, color = "soft" }) end
+        if trip.far > 0 then flow:Gap(3) flow:Text({ text = ("%d more left out: too far for what they give."):format(trip.far), size = Style.size.small, color = "muted" }) end
+        flow:Gap(11)
+        flow:Buttons({ mine and { text = "End this trip", action = function() G.Dungeons.Stop() f:Hide() end } or { text = "Do This Dungeon", action = function() G.Dungeons.Start(trip) f:Hide() end } })
+        flow:Close()
+        flow:Gap(9)
+    end
+end
+
+function Panels.Routes()
+    local f = window("Routes", "Choose a route", 460)
+    if not f:IsShown() or f.first == nil then f.first, f.all = true, false end
+    f:Show()
+    f.Redraw = Panels.Routes
+    draw(f, 460, function(flow)
+        flow:Text({ text = f.trips and "For a group. Guided collects the quests, takes you there, then hands them in. Experience is for the quests alone." or ("Based on level %d, your finished quests and where you are."):format(State.level), color = "soft" })
+        flow:Gap(12)
+        flow:Buttons({ { text = "Zones", icon = "map", kind = f.trips and "normal" or "help", action = function() f.trips = false f.scroll:SetVerticalScroll(0) Panels.Routes() end },
+            { text = "Dungeons", icon = "fight", kind = f.trips and "help" or "normal", action = function() f.trips = true f.scroll:SetVerticalScroll(0) Panels.Routes() end } })
+        flow:Gap(12)
+        if f.trips and Data.status == "ready" then return dungeonCards(flow, f) end
+        flow:Buttons({ { text = "Find My Place", icon = "logo", kind = "primary", action = function() G.char.route = nil Engine.FindMyPlace() f:Hide() end },
+            { text = "Stay Here", action = function() f:Hide() end },
+            { text = "Previous Route", off = #G.char.routeHistory == 0, action = function() Engine.PreviousRoute() Panels.Routes() end } })
+        flow:Gap(14)
+        if Data.status ~= "ready" then
+            flow:Text({ text = Data.status == "loading" and "Still reading the quest list. This takes a few seconds." or "Routes need the free QuestieDB addon.", color = "warning" })
+            return
+        end
+        local mine, shown = G.char.route or State.map, 0
+        for _, route in ipairs(Selector.Routes()) do
+            local isMine = route.map == mine
+            if shown >= (f.all and 60 or 5) then break end
+            if route.usable or f.all or isMine then
+                shown = shown + 1
+                flow:Open({ fill = route.recommended and "raised" or "surface", edge = route.recommended and "accent" or "border", edgeAlpha = route.recommended and 0.7 or 1, pad = 14 })
+                local tag = route.recommended and "Recommended" or isMine and "You're here now" or nil
+                if tag then flow:Text({ text = tag, size = Style.size.label, weight = "semibold", color = route.recommended and "accent" or "muted", align = "RIGHT", float = true, lift = 2 }) end
+                flow:Text({ text = route.name, size = 15, weight = "semibold", right = 120 })
+                flow:Gap(4)
+                local fit = route.difficulty
+                local color = fit == "Good fit" and "success" or fit == "Hard" and "error" or fit == "Challenging" and "warning" or "soft"
+                flow:Text({ text = ("Levels %d to %d   %s%s|r   %d%% done"):format(route.low, route.high, Style.Hex(color), fit, G.Round(100 * route.finished / route.total)), size = Style.size.small, color = "soft" })
+                flow:Gap(8)
+                flow:Bar(route.finished / route.total, "accent", 3)
+                if f.why == route.map then flow:Gap(9) flow:Text({ text = "Why: " .. table.concat(route.reasons, ", ") .. ".", size = Style.size.small, color = "soft" }) end
+                flow:Gap(11)
+                flow:Buttons({
+                    { text = isMine and "Keep This Route" or "Switch Route", kind = route.recommended and "primary" or "normal", action = function() Engine.SetRoute(route.map) f:Hide() end },
+                    { text = "Why This Route?", action = function() f.why = f.why ~= route.map and route.map or nil Panels.Routes() end } })
+                flow:Close()
+                flow:Gap(9)
+            end
+        end
+        flow:Buttons({ { text = f.all and "Show fewer" or "Show every zone", kind = "quiet", action = function() f.all = not f.all f.first = true Panels.Routes() end } })
+    end)
+end
+
+---------------------------------------------------------------------------------------- settings
+
+local TABS = { "Guide", "Quests", "Look", "Windows", "Levels", "Reset" }
+local pages = {}
+
+function Panels.Settings(tab)
+    local f = window("Settings", "Settings", 440)
+    if not f.tabs then
+        f.tabs = CreateFrame("Frame", nil, f)
+        f.tabs:SetPoint("TOPLEFT", 18, -52)
+        f.tabFlow = W.Flow(f.tabs)
+        -- Hung from its top, so the tabs stay put when a shorter page opens.
+        f:ClearAllPoints()
+        f:SetPoint("TOP", UIParent, "TOP", 0, -110)
+    end
+    if tab and tab ~= f.tab then f.scroll:SetVerticalScroll(0) end
+    f.tab = tab or f.tab or TABS[1]
+    f:Show()
+    f.Redraw = function() Panels.Settings() end
+    -- Larger text gets a wider window, so all the tabs stay on one row.
+    local width = G.Round(440 * math.max(1, 1 + (G.settings.text - 1) * 0.55))
+    local inner = width - 36
+    f:SetWidth(width)
+    f.tabFlow:Start(inner)
+    local list = {}
+    for _, name in ipairs(TABS) do
+        list[#list + 1] = { text = name, kind = f.tab == name and "help" or "quiet", action = function() Panels.Settings(name) end }
+    end
+    f.tabFlow:Buttons(list)
+    f.tabFlow:Gap(8)
+    f.tabFlow:Line()
+    local height = f.tabFlow:Finish()
+    f.tabs:SetSize(inner, height)
+    f.flow:Start(inner)
+    f.flow.box.x = 18
+    pages[f.tab](f.flow, f)
+    f:Fit(f.flow:Finish() + 2, 52 + height + 14, 8, 640)
+end
+
+local function changed() G.Main.UpdateVisibility() G.Main.ApplyLook() end
+local function again() Engine.Rethink("settings") end
+-- options: words, value, and what choosing it means
+local function choice(flow, title, store, field, options, after)
+    flow:Text({ text = title, weight = "semibold" })
+    flow:Gap(7)
+    local list, note = {}, nil
+    for _, o in ipairs(options) do
+        local on = store[field] == o[2]
+        if on then note = o[3] end
+        list[#list + 1] = { text = o[1], kind = on and "help" or "normal", action = function() store[field] = o[2] if after then after() end changed() end }
+    end
+    flow:Buttons(list)
+    if note then flow:Gap(6) flow:Text({ text = note, size = Style.size.small, color = "soft" }) end
+    flow:Gap(18)
+end
+-- rows: title, note, store, field, what to do afterwards
+local function switches(flow, rows)
+    flow:Open({ pad = 0, padY = 0 })
+    for index, row in ipairs(rows) do
+        local store, field = row[3], row[4]
+        if index > 1 then flow:Line() end
+        flow:Open({ pad = 12, padY = 10, fillAlpha = 0, edgeAlpha = 0, hot = "raised", action = function() store[field] = not store[field] if row[5] then row[5]() end changed() end })
+        flow:Toggle(store[field])
+        flow:Text({ text = row[1], size = Style.size.small, weight = "semibold", right = 48 })
+        if row[2] then flow:Gap(2) flow:Text({ text = row[2], size = Style.size.small, color = "soft", right = 48 }) end
+        flow:Close()
+    end
+    flow:Close()
+    flow:Gap(18)
+end
+-- A row with words on top and one button below them.
+local function act(flow, title, note, button, run)
+    flow:Open({ pad = 12, padY = 11 })
+    flow:Text({ text = title, size = Style.size.small, weight = "semibold" })
+    flow:Gap(2)
+    flow:Text({ text = note, size = Style.size.small, color = "soft" })
+    flow:Gap(9)
+    flow:Buttons({ { text = button, action = run } })
+    flow:Close()
+    flow:Gap(8)
+end
+
+function pages.Guide(flow)
+    local s = G.settings
+    choice(flow, "How much should steps say?", s, "detail", { { "Beginner", "beginner", "Explains everything, step by step." }, { "Normal", "normal", "Clear steps without the basics." },
+        { "Experienced", "experienced", "One short line." } }, function() G.SetDetail(s.detail) end)
+    choice(flow, "When another zone suits you better", s, "switching", { { "Ask me", "ask" }, { "Switch for me", "auto" }, { "Stay put", "manual" } })
+    switches(flow, {
+        { "Help buttons on each step", "Why?, More, and Help me get there.", s, "tips" },
+        { "Town reminders", "Repair, sell and train while you're in town.", s, "checklist" },
+        { "Pin each step on the map", "Replaces your own map pin.", s, "autoPin" },
+        { "Milestones", "A chat message every 10 finished quests.", s, "milestones" },
+    })
+end
+function pages.Quests(flow)
+    local s, mine = G.settings, G.char.prefs
+    flow:Text({ text = "Quests to include", weight = "semibold" })
+    flow:Gap(7)
+    switches(flow, { { "Group quests", "For when you play with someone.", mine, "group", again }, { "Dungeon quests", "Between other quests too, not only on a dungeon trip.", mine, "dungeons", again } })
+    choice(flow, "Harder quests, once the easy ones run out", mine, "harder", { { "2 up", 2, "Up to 2 levels above you. Hunting or another zone comes sooner." }, { "3 up", 3, "Up to 3 levels above you." },
+        { "4 up", 4, "Up to 4 levels above you." }, { "5 up", 5, "Up to 5 levels above you. Turn it down if your class struggles alone." } }, function() G.char.stretch, G.char.stretchBy = nil, nil again() end)
+    flow:Text({ text = "Do it for me", weight = "semibold" })
+    flow:Gap(7)
+    switches(flow, {
+        { "Accept quests", "From quest givers and from your group. Hold Shift to read one first.", s, "autoAccept" },
+        { "Hand in quests", "Stops when there's a reward to choose.", s, "autoTurnIn" },
+    })
+end
+function pages.Look(flow)
+    local s = G.settings
+    choice(flow, "Text size", s, "text", { { "Small", 0.9 }, { "Normal", 1 }, { "Large", 1.2 }, { "Largest", 1.4 } })
+    choice(flow, "Window size", s, "scale", { { "80%", 0.8 }, { "100%", 1 }, { "115%", 1.15 }, { "130%", 1.3 } })
+    choice(flow, "Background", s, "opacity", { { "Solid", 1 }, { "Soft", 0.97 }, { "See-through", 0.8 } })
+    switches(flow, { { "High contrast", "Brighter text and stronger borders.", s, "contrast" }, { "Button sounds", nil, s, "sounds" } })
+end
+function pages.Windows(flow)
+    local s = G.settings
+    local rows = {
+        { "Arrow", "Points to your step. Drag it anywhere.", s, "arrow" },
+        { "Target buttons", "Click a name to target it and mark it with a star.", s, "targets" },
+    }
+    if s.targets and C_Ping then rows[3] = { "Ping targets too", "Also pings what you clicked, if it's alive.", s, "targetPing" } end
+    switches(flow, rows)
+    flow:Text({ text = "In the world", weight = "semibold" })
+    flow:Gap(7)
+    local world = { { "Tags overhead", "Your count, over quest monsters and people. Needs nameplates.", s, "tags" } }
+    if G.Tags.CanOutline() then table.insert(world, 1, { "Glowing outline", "The game's own, around quest goals, your mouseover and your target.", s, "outline", G.Tags.SetOutline }) end
+    switches(flow, world)
+    if s.arrow then choice(flow, "Arrow size", s, "arrowSize", G.Arrow.sizes) end
+    switches(flow, {
+        { "Lock everything", "Nothing can be dragged, and clicks go through the arrow.", s, "locked" },
+        { "Hide during fights", nil, s, "hideInCombat" },
+    })
+end
+-- How long each level took, newest first.
+function pages.Levels(flow)
+    local list, longest = G.LevelTimes.List(), 1
+    for _, row in ipairs(list) do longest = math.max(longest, row.seconds) end
+    flow:Text({ text = "Time played per level", weight = "semibold" })
+    flow:Gap(9)
+    local part = false
+    for _, row in ipairs(list) do
+        part = part or row.part
+        flow:Text({ text = G.LevelTimes.Text(row.seconds) .. (row.part and "+" or ""), size = Style.size.small, weight = "semibold", align = "RIGHT", float = true })
+        flow:Text({ text = "Level " .. row.level .. (row.now and ", so far" or ""), size = Style.size.small, color = row.now and "accent" or "soft", right = 110, single = true })
+        flow:Gap(5)
+        flow:Bar(row.seconds / longest, row.now and "accent" or "muted", 4)
+        flow:Gap(11)
+    end
+    local before = G.char.timesBefore
+    if before and before >= 60 then
+        flow:Text({ text = G.LevelTimes.Text(before), size = Style.size.small, weight = "semibold", align = "RIGHT", float = true })
+        flow:Text({ text = "Before Guided kept count", size = Style.size.small, color = "soft", right = 110, single = true })
+        flow:Gap(11)
+    end
+    flow:Gap(4)
+    if part or not before then
+        act(flow, part and "Earlier time is missing" or "Total time played", part and "Guided wasn't there for all of the level marked +." or "Shows your time before Guided too.", "Ask the game (/played)",
+            function() if RequestTimePlayed then RequestTimePlayed() end end)
+    end
+end
+function pages.Reset(flow, f)
+    act(flow, "Skipped quests", "Puts everything you skipped back in the guide.", "Bring back skipped", Engine.RestoreSkipped)
+    act(flow, "Help cards", "Brings back the ones you've closed.", "Show help cards again", function() G.Help.ResetLearning() changed() end)
+    act(flow, "Windows", "Back to the normal size and place.", "Reset windows", function()
+        G.ResetWindow() W.Place(G.Main.frame, "window", 24, -190) W.Place(G.Compact.frame, "compact", 24, -190) changed()
+    end)
+    act(flow, "Take a break", "Stops the guide until you resume it.", "Pause Guided", function() G.char.paused = true f:Hide() Engine.Refresh() end)
+    act(flow, "Start over", "Clears Guided's notes for this character. It asks first.", "Start over", function() f:Hide() G.Main.Open("reset") end)
+end
+
+------------------------------------------------------------------------------------------ report
+
+function Panels.Report(text)
+    local f = window("Report", "Report", 460)
+    f.Redraw = nil
+    if not f.box then
+        f.box = CreateFrame("EditBox", nil, f.body)
+        f.box:SetMultiLine(true)
+        f.box:SetAutoFocus(false)
+        f.box:SetPoint("TOPLEFT", 18, -34)
+        f.box:SetScript("OnEscapePressed", function() f:Hide() end)
+    end
+    f:Show()
+    Style.Font(f.box, 12, "regular", "soft")
+    f.box:SetSize(424, 400)
+    f.box:SetText(text)
+    local _, lines = text:gsub("\n", "")
+    draw(f, 460, function(flow)
+        flow:Text({ text = "Press Ctrl+C to copy. It doesn't contain your name or realm.", color = "soft" })
+        flow:Gap(lines * 16 + 60)
+    end)
+    f.box:SetFocus()
+    f.box:HighlightText()
+end
+
+function Panels.Redraw()
+    for _, f in pairs(windows) do if f:IsShown() and f.Redraw then f.Redraw() end end
+end
+
+-- An entry in the game's own AddOns settings that simply opens ours.
+function Panels.RegisterWithGame()
+    if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then G.missing["Settings"] = true return end
+    local page = CreateFrame("Frame")
+    page:Hide()
+    local b = W.Button(page)
+    b:SetSize(220, 34)
+    b:SetPoint("TOPLEFT", 16, -16)
+    b:Setup({ text = "Open Guided settings", kind = "primary", action = function() if SettingsPanel then HideUIPanel(SettingsPanel) end Panels.Settings() end })
+    Settings.RegisterAddOnCategory(Settings.RegisterCanvasLayoutCategory(page, "Guided"))
+end

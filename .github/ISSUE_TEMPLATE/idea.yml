@@ -1,0 +1,10 @@
+name: Idea or annoyance
+description: Something that could be better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would make Guided better?
+    validations:
+      required: true

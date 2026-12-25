@@ -1,0 +1,31 @@
+name: Something's wrong
+description: A step, arrow, quest or window isn't right
+labels: [bug]
+body:
+  - type: input
+    id: quest
+    attributes:
+      label: Quest or step
+      placeholder: The Night Watch
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong?
+      description: Say what Guided showed and what you expected. Drag a screenshot in here if you have one. Check it for character names and chat first.
+    validations:
+      required: true
+  - type: input
+    id: character
+    attributes:
+      label: Race, class and level
+      placeholder: Orc Hunter, 23
+    validations:
+      required: true
+  - type: textarea
+    id: debug
+    attributes:
+      label: Debug report
+      description: Type /guided debug in the game and paste the report. It leaves out your name, realm and account.
+      render: text

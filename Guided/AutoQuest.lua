@@ -1,0 +1,93 @@
+-- Optional: accepts quests and hands in finished ones while you talk to someone. Both are off until
+-- the player turns them on in Settings, and holding Shift leaves everything to the player.
+-- It never picks between rewards, never spends money, and never confirms a player-versus-player quest.
+local _, G = ...
+local Auto = {}
+G.Auto = Auto
+local tried = {}
+
+local function wants(setting)
+    return G.settings[setting] and not G.char.paused and not IsShiftKeyDown()
+end
+
+-- Waits a moment so the game's own window is ready, then checks the same quest is still open.
+local function soon(id, action)
+    C_Timer.After(0, function()
+        if GetQuestID() == id then G.Safe("quest help", action) end
+    end)
+end
+
+-- Each quest in someone's list is opened once per few seconds, so a refusal can't cause a loop.
+local function once(kind, id)
+    local key, now = kind .. id, GetTime()
+    if tried[key] and now - tried[key] < 5 then return false end
+    tried[key] = now
+    return true
+end
+
+local function worthTaking(id, trivial, repeatable)
+    if trivial or repeatable or not id or id == 0 then return false end
+    if not (G.Data.status == "ready" and G.Data.quests[id]) then return true end
+    if G.Dungeons.Wants(id) then return true end
+    local needs = G.Data.Demands(id)
+    if needs.dungeon and not G.char.prefs.dungeons then return false end
+    return not needs.group or needs.dungeon or G.char.prefs.group
+end
+
+-- Someone offers several things: finished quests first, then new ones.
+function Auto.Gossip()
+    if wants("autoTurnIn") then
+        for _, quest in ipairs(C_GossipInfo.GetActiveQuests() or {}) do
+            if quest.isComplete and not quest.repeatable and once("turnin", quest.questID) then return C_GossipInfo.SelectActiveQuest(quest.questID) end
+        end
+    end
+    if wants("autoAccept") then
+        for _, quest in ipairs(C_GossipInfo.GetAvailableQuests() or {}) do
+            if not quest.isIgnored and worthTaking(quest.questID, quest.isTrivial, quest.repeatable) and once("accept", quest.questID) then
+                return C_GossipInfo.SelectAvailableQuest(quest.questID)
+            end
+        end
+    end
+end
+
+-- The same list in the older quest window.
+function Auto.Greeting()
+    if wants("autoTurnIn") then
+        for i = 1, GetNumActiveQuests() do
+            local _, complete = GetActiveTitle(i)
+            if complete and once("turnin", GetActiveQuestID(i)) then return SelectActiveQuest(i) end
+        end
+    end
+    if wants("autoAccept") then
+        for i = 1, GetNumAvailableQuests() do
+            local trivial, _, repeatable, _, id = GetAvailableQuestInfo(i)
+            if worthTaking(id, trivial, repeatable) and once("accept", id) then return SelectAvailableQuest(i) end
+        end
+    end
+end
+
+function Auto.Offer()
+    if not wants("autoAccept") or QuestFlagsPVP() then return end
+    -- Quests shared by another player are accepted only while you're in a group.
+    if UnitIsPlayer("questnpc") and not IsInGroup() then return end
+    soon(GetQuestID(), function()
+        if QuestGetAutoAccept() then AcknowledgeAutoAcceptQuest() else AcceptQuest() end
+    end)
+end
+
+local function free()
+    return (GetQuestMoneyToGet() or 0) == 0
+end
+
+function Auto.Progress()
+    local id = GetQuestID()
+    -- Trades you can repeat aren't in the quest log, so they never use up your items by themselves.
+    if not wants("autoTurnIn") or not C_QuestLog.IsOnQuest(id) or not IsQuestCompletable() or not free() then return end
+    soon(id, CompleteQuest)
+end
+
+function Auto.Reward()
+    local choices, id = GetNumQuestChoices(), GetQuestID()
+    if not wants("autoTurnIn") or not C_QuestLog.IsOnQuest(id) or choices > 1 or not free() then return end
+    soon(id, function() GetQuestReward(choices) end)
+end

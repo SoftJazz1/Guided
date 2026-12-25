@@ -1,0 +1,13 @@
+# Builds
+*.zip
+
+# Python
+__pycache__/
+*.pyc
+
+# Local files
+.env
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
