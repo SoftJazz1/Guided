@@ -84,3 +84,7 @@ Guided is a fan project. It isn't affiliated with or endorsed by Blizzard Entert
 ## License
 
 No license has been chosen yet, so all rights are reserved. You're welcome to download Guided, play with it and report problems. The Inter font keeps its own license.
+
+---
+
+<sub>Guided was developed with the help of [Claude Code](https://claude.com/claude-code).</sub>
