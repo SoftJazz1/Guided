@@ -104,6 +104,6 @@ function Tags.Draw()
     gather()
     for unit in pairs(Tags.shown) do look(unit) end
     for _, plate in ipairs(API.Call("C_NamePlate.GetNamePlates") or {}) do
-        if plate.namePlateUnitToken then look(plate.namePlateUnitToken) end
+        if plate.unitToken then look(plate.unitToken) end
     end
 end

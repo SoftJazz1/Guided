@@ -56,7 +56,7 @@ end
 local function hidden(value) return issecretvalue and issecretvalue(value) end
 local function living(name)
     for _, plate in ipairs(G.API.Call("C_NamePlate.GetNamePlates") or {}) do
-        local unit = plate.namePlateUnitToken
+        local unit = plate.unitToken
         if unit and not hidden(unit) then
             local who, dead = UnitName(unit), UnitIsDead(unit)
             if not (hidden(who) or hidden(dead)) and who == name and not dead then return unit end

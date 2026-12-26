@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1 (beta)
+
+### Fixed
+- Guided could not tell which monster a nameplate belonged to, so nearby quest monsters and overhead tags could be missed.
+
 ## 1.3.0 (beta)
 
 ### Added
