@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.8.4 (beta)
+
+### Changed
+- **Joining late or skipping quests means fewer long trips.** When a stop was planned for several quests and only one is left for you, Guided no longer sends you to another zone for it, unless it opens other quests. You can still pick it yourself.
+- **Nothing changes if you follow the whole route.**
+
+### Known limits
+- Tested in the simulator only so far.
+- Some short stops remain, mostly hand-ins and quests that open others.
+
 ## 1.8.3 (beta)
 
 ### Fixed

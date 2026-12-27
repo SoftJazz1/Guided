@@ -107,6 +107,58 @@ local function afterLuck(id, depth)
     return false
 end
 
+-- A stop in a written route: the pick-ups and hand-ins in one zone, one after the other. Worked out once for each chapter.
+local function stopsOf(guide)
+    if guide.stops then return guide.stops end
+    local stops, now = {}, nil
+    for position, entry in ipairs(guide.steps) do
+        local place
+        if entry[2] == "accept" then place = Data.quests[entry[1]] and Data.quests[entry[1]].start
+        elseif entry[2] == "turnin" then place = Data.Finisher(entry[1]) end
+        if place and place.map then
+            if not now or now.map ~= place.map then now = { map = place.map, quests = {} } end
+            now.quests[#now.quests + 1] = entry[1]
+            stops[position] = now
+        end
+    end
+    if Data.status == "ready" then guide.stops = stops end
+    return stops
+end
+
+-- A stop planned for three quests or more that has only one new quest left for this player: they joined late or skipped the
+-- rest. Nobody is sent to another zone for that, unless it opens other quests. The whole route is never touched.
+local scraps, partly = {}, nil
+local function partOnly()
+    if partly == nil then
+        local first, skipped = nil, 0
+        for _, guide in ipairs(G.Guides) do if guide.strict and not guide.join and suits(guide) and guide.chapter < (first or 1e9) then first = guide.chapter end end
+        for key in pairs(G.char.skipped) do if key:find("^accept:") then skipped = skipped + 1 end end
+        partly = skipped >= 3 or first ~= nil and (G.char.joined or 0) > first
+    end
+    return partly
+end
+local function scrap(guide, position)
+    if not partOnly() then return false end
+    local stop = guide.strict and stopsOf(guide)[position]
+    if not stop or stop.map == State.map then return false end
+    if scraps[stop] ~= nil then return scraps[stop] end
+    local seen, planned, left, open = {}, 0, 0, {}
+    for _, id in ipairs(stop.quests) do
+        local quest = Data.quests[id]
+        if quest and not seen[id] and not luck(id) and Selector.Suits(id) then
+            seen[id], planned = true, planned + 1
+            if Tracker.log[id] then left = left + 2 -- under way already
+            elseif not Tracker.IsDone(id) and not G.char.skipped["accept:" .. id] and not G.char.unavailable[id] then
+                local can = Selector.CanAccept(quest)
+                for _, before in ipairs(not can and quest.any or {}) do can = can or open[before] end
+                if can then open[id], left = true, left + ((Data.followups[id] or 0) > 0 and 2 or 1) end
+            end
+        end
+    end
+    scraps[stop] = planned >= 3 and left <= 1
+    return scraps[stop]
+end
+
 local function openSteps(guide)
     local count, wall, skipped = 0, gate(guide), G.char.skipped
     for position, entry in ipairs(guide.steps) do
@@ -114,7 +166,7 @@ local function openSteps(guide)
         -- What the player skipped isn't left to do. Counting it kept a finished chapter open, with nothing in it to follow.
         if entry[2] == "accept" and not skipped["accept:" .. entry[1]] and not luck(entry[1]) and not guideStepDone(entry) then
             local quest = Data.quests[entry[1]]
-            if quest and not tooHard(guide.strict and 0 or quest.level, Data.Demands(quest.id).group, guide.strict) and not Engine.Held(quest.id) and not Engine.NotYet(quest.id) and Selector.CanAccept(quest) then count = count + 1 end
+            if quest and not tooHard(guide.strict and 0 or quest.level, Data.Demands(quest.id).group, guide.strict) and not Engine.Held(quest.id) and not Engine.NotYet(quest.id) and Selector.CanAccept(quest) and not scrap(guide, position) then count = count + 1 end
         elseif entry[2] == "turnin" and Tracker.log[entry[1]] and not skipped[(Tracker.log[entry[1]].ready and "turnin:" or "objective:") .. entry[1]] then
             local quest = Tracker.log[entry[1]]
             local waits = G.Tasks[entry[1]] and G.Tasks[entry[1]].waits
@@ -415,6 +467,7 @@ function Engine.Gather(includeSkipped)
         Selector.Score(action, route)
         local position = order and order[action.key]
         if position and guide.chapter and action.type ~= "turnin" and tooHard(guide.strict and action.type == "accept" and 0 or action.level, action.group, guide.strict) then position = nil end
+        if position and action.type == "accept" and G.char.following ~= action.quest and Engine.forced ~= action.key and scrap(guide, position) then position = nil end
         if wall and position and position >= wall then position, action.beyond = nil, true end
         if turn and not position and not action.beyond and action.place and action.place.map then
             local here = action.place.map == State.map
@@ -874,6 +927,7 @@ function Engine.Refresh(reason)
     Tracker.Update()
     G.Safe("drop rate", G.Stats.Count)
     local before = Engine.step
+    scraps, partly = {}, nil
     Engine.BringBack()
     Engine.options = Engine.Gather()
     if #Engine.options == 0 and (next(G.char.skipped) or next(G.char.notYet)) then Engine.onlySkipped = #Engine.Gather(true) > 0 else Engine.onlySkipped = false end
