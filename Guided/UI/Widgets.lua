@@ -206,6 +206,9 @@ function factory.text(parent)
     local f = CreateFrame("Frame", nil, parent)
     f.label = W.Label(f, 13)
     f.label:SetPoint("TOPLEFT")
+    -- Giving a frame such a script turns its mouse on, so this comes before it is turned off in Flow:Text.
+    f:SetScript("OnEnter", tooltip)
+    f:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return f
 end
 function factory.icon(parent)
@@ -300,10 +303,9 @@ function Flow:Text(o)
     f.label:SetText(o.text or "")
     -- Lines are reused, so the hover text is set every time. Clicks and dragging still reach the window.
     f.tip = o.tip
-    f:SetMouseMotionEnabled(o.tip ~= nil)
+    f:EnableMouse(false)
+    if o.tip then f:SetMouseMotionEnabled(true) end
     f:SetMouseClickEnabled(false)
-    f:SetScript("OnEnter", tooltip)
-    f:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local height = math.ceil(f.label:GetStringHeight())
     f:SetSize(width, height)
     f:SetPoint("TOPLEFT", box.frame, "TOPLEFT", box.x + indent, -(box.y + (o.lift or 0)))

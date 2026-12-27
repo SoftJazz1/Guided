@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.7.4 (beta)
+
+### Changed
+- **Quest pins only show on zone maps** now, no longer on the maps of a continent or the world.
+
+### Fixed
+- **Cards take a click anywhere on them** in the gear list, Pick Quest, routes and settings. The words on a card used to catch it.
+
+### Known limits
+- Tested outside the game only so far.
+
 ## 1.7.3 (beta)
 
 ### Fixed

@@ -185,12 +185,13 @@ local function newPin()
     pin.shape:SetPoint("BOTTOMRIGHT", pin, "BOTTOMRIGHT")
     pin.icon = W.Icon(pin, "target", 14)
     -- Hovering shows the quest.
-    pin:SetMouseClickEnabled(false)
-    pin:SetMouseMotionEnabled(true)
     pin:SetScript("OnEnter", function(self) tooltip(self) G.Safe("quest areas", hover, self.spots) end)
     pin:SetScript("OnLeave", function() GameTooltip:Hide() G.Safe("quest areas", hover) end)
     -- Pins move and hide while the mouse is on them.
     pin:SetScript("OnHide", function(self) if Pins.hover and Pins.hover == self.spots then G.Safe("quest areas", hover) end end)
+    -- After the scripts, because setting those turns the mouse on. Clicks go to the map until the menu is ready.
+    pin:SetMouseMotionEnabled(true)
+    pin:SetMouseClickEnabled(false)
     return pin
 end
 
@@ -205,10 +206,10 @@ end
 
 local function layout(map, canvas, scale)
     local info = API.Call("C_Map.GetMapInfo", map)
-    local wide, used = info and info.mapType and info.mapType <= 2, {}
+    local used = {}
     local width, height = canvas:GetWidth(), canvas:GetHeight()
-    -- The whole world is too coarse for pins; a continent gets smaller ones.
-    for _, spot in ipairs(info and info.mapType and info.mapType < 2 and {} or Pins.spots) do
+    -- Only zone maps and closer: the world and the continents stay clean.
+    for _, spot in ipairs(info and info.mapType and info.mapType < 3 and {} or Pins.spots) do
         local x, y = on(map, spot.place)
         if x then
             x, y = x * width * scale, y * height * scale
@@ -226,7 +227,7 @@ local function layout(map, canvas, scale)
                 Pins.list[#used] = pin
                 pin.x, pin.y, pin.spots = x, y, { spot }
                 clickable(pin)
-                local size = (spot.current and CURRENT or SIZE) * (wide and 0.75 or 1)
+                local size = spot.current and CURRENT or SIZE
                 -- The map grows when zoomed in; the pins don't.
                 pin:SetScale(1 / scale)
                 pin:SetSize(size, size)
