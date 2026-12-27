@@ -1,10 +1,9 @@
--- What to buy at the auction house: for quests that can be handed in the moment you have their items, and for the
--- journey being followed. It only makes a list and fills in the search. Buying, and the price, are up to the player.
+-- What to buy at the auction house for the journey being followed, and for nothing else. It only makes a list and fills in the search. Buying, and the price, are up to the player.
 local _, G = ...
 local API, State, Tracker, Data, Engine = G.API, G.State, G.Tracker, G.Data, G.Engine
 local Shop = {}
 G.Shop = Shop
-local AHEAD, MOST = 2, 8 -- chapters of the route to look at besides this one, quests shown per part
+local MOST = 8 -- quests shown per part
 
 -- Zones with an auctioneer, and whose they are.
 local AUCTIONS = { [1453] = "Alliance", [1455] = "Alliance", [1457] = "Alliance", [1454] = "Horde", [1456] = "Horde", [1458] = "Horde",
@@ -68,17 +67,36 @@ end
 -- What one quest takes isn't there for the next.
 local function use(one, have) for _, item in ipairs(one.items) do have[item.id] = have[item.id] - item.have end return one end
 
+-- What the list is for: the journey that runs, or the route being followed. Nothing else gets on it.
+-- Returns the name, the journey, the quests of the route. Nothing when neither is known.
+function Shop.For(journey)
+    journey = journey or G.Journeys.Running()
+    if journey then return journey.name, journey end
+    local map, step = G.char.route, Engine.step
+    local guide = map and Engine.GuideFor(map) or not map and step and step.guide
+    if not guide and not map then
+        for _, one in ipairs(G.Guides) do if one.id == G.char.chapter then guide = one end end
+    end
+    local quests = {}
+    if guide then
+        for _, one in ipairs(guide.steps) do quests[#quests + 1] = one[1] end
+        return guide.name, nil, quests
+    end
+    map = map or State.map
+    if not map then return end
+    for _, quest in ipairs(Data.byMap[map] or {}) do quests[#quests + 1] = quest.id end
+    return API.MapName(map), nil, quests
+end
+
 -- The parts of the list, the most useful first: { title, quests }. journey: that one instead of the one being followed.
 function Shop.List(journey)
     local parts, seen, have = {}, {}, {}
     Shop.waiting = false
     if Data.status ~= "ready" then return parts, 0 end
-    journey = journey or G.Journeys.Running()
-    local chain, now, later, crafted = journey and G.Journeys.Left(journey) or {}, {}, {}, {}
-    local inChain = {}
-    for _, id in ipairs(chain) do inChain[id] = true end
+    local now, later, crafted, name, quests = {}, {}, {}, nil, nil
+    name, journey, quests = Shop.For(journey)
     local function look(id)
-        if seen[id] or inChain[id] then return end
+        if seen[id] then return end
         seen[id] = true
         local active = Tracker.log[id]
         if active and active.ready or Tracker.IsDone(id) then return end
@@ -90,18 +108,10 @@ function Shop.List(journey)
         for i = #one.items, 1, -1 do if not one.items[i].made or one.items[i].done then table.remove(one.items, i) end end
         if #one.items > 0 and #crafted < MOST then one.missing = #one.items crafted[#crafted + 1] = use(one, have) end
     end
-    local mine = {}
-    for id in pairs(Tracker.log) do mine[#mine + 1] = id end
-    table.sort(mine)
-    for _, id in ipairs(mine) do look(id) end
-    local at
-    for _, guide in ipairs(G.Guides) do if guide.id == G.char.chapter then at = guide.chapter end end
-    for _, guide in ipairs(at and G.Guides or {}) do
-        if guide.chapter and guide.races[State.raceID or 0] and guide.chapter >= at and guide.chapter <= at + AHEAD then
-            for _, step in ipairs(guide.steps) do look(step[1]) end
-        end
-    end
-    for _, id in ipairs(chain) do
+    -- What you already carry the quest for comes first.
+    for _, id in ipairs(quests or {}) do if Tracker.log[id] then look(id) end end
+    for _, id in ipairs(quests or {}) do look(id) end
+    for _, id in ipairs(journey and G.Journeys.Left(journey) or {}) do
         local one = entry(id, have)
         if one and one.missing > 0 then later[#later + 1] = use(one, have) end
     end
@@ -112,16 +122,16 @@ function Shop.List(journey)
         for _, quest in ipairs(quests) do missing = missing + quest.missing end
     end
     part("HAND IN RIGHT AWAY", "With all of these in your bags, the quest is done.", now)
-    if journey then part(journey.name:upper(), "In the order you'll need them.", later) end
-    part("LATER ON YOUR ROUTE", "Nobody drops these.", crafted)
-    return parts, missing
+    part("STILL TO BUY", "In the order you'll need them.", later)
+    part("LATER ON THIS JOURNEY", "Nobody drops these.", crafted)
+    return parts, missing, name
 end
 
 -- How many things are missing, for the main window. Worked out again every few seconds at most.
 local counted
 function Shop.Missing()
     if not G.settings.shopping then return 0 end
-    local key = tostring(G.char.journey) .. tostring(G.char.chapter)
+    local key = tostring(G.char.journey) .. tostring(G.char.chapter) .. tostring(G.char.route)
     if not counted or counted.key ~= key or GetTime() - counted.at > 5 then
         local _, missing = Shop.List()
         counted = { key = key, at = GetTime(), missing = missing }
@@ -149,7 +159,7 @@ function Shop.Opened()
     local function try(left)
         if not Shop.open then return end
         local _, missing = Shop.List()
-        if missing > 0 then Shop.byGame = true G.Panels.Shopping() end
+        if missing > 0 then Shop.byGame = true G.Panels.Shopping(false) end
         if Shop.waiting and left > 0 then C_Timer.After(1, function() G.Safe("shopping", try, left - 1) end) end
     end
     G.Safe("shopping", try, 4)

@@ -152,6 +152,17 @@ end
 -- Quests that only send the player to someone, and are no longer offered once that person's quest is taken. These are missing
 -- from QuestieDB. Fine Feathered Friend leads to Notation, Notation, Notation: seen in game (2026-12-26) and on warcraft.wiki.gg.
 local LEADS = { [95766] = 95317 }
+-- Quests that start for everyone at the moment one player accepts: escorts, defenses, scenes. Whoever isn't quick misses out.
+-- The game marks its older ones ("party accept"). Forever's own quests don't carry the mark, so these are picked by hand.
+local TOGETHER, PARTY_ACCEPT = {}, 2
+for _, id in ipairs({ 86796, 87491, 88857, 91696, 92646, 93125, 93572, 93585, 93835, 94556, 94927, 94963, 94969, 94992, 95056, 95508,
+    96204, 96811, 97331, 98252, 98430, 99053, 99123, 99144, 99435 }) do TOGETHER[id] = true end
+function Data.Together(id)
+    if TOGETHER[id] then return true end
+    local flags = DB and DB.Quest.Exists(id) and DB.Quest.questFlags(id) or 0
+    return math.floor(flags / PARTY_ACCEPT) % 2 == 1
+end
+
 -- One record per quest this character could ever do.
 -- chained: part of a long chain the player follows on purpose, so starts inside a dungeon are fine.
 local function build(id, hidden, chained)

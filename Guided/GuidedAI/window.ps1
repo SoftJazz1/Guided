@@ -92,6 +92,7 @@ function New-GuidedWindow($on, [bool]$startup, [bool]$tray, [bool]$ask) {
     <Border Height="1" Background="#303641" Margin="0,11,0,10"/>
     <Grid><TextBlock Text="Claude" Style="{StaticResource Small}"/><TextBlock x:Name="Claude" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right"/></Grid>
     <Grid Margin="0,6,0,0"><TextBlock Text="GPT" Style="{StaticResource Small}"/><TextBlock x:Name="Gpt" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right"/></Grid>
+    <DockPanel x:Name="SetupRow" Margin="0,11,0,0" Visibility="Collapsed"><Button x:Name="Setup" DockPanel.Dock="Right" Content="Set up Claude" Margin="12,0,0,0" VerticalAlignment="Center" Background="#69A7FF" BorderBrush="#69A7FF" Foreground="#111318"/><TextBlock x:Name="SetupNote" Style="{StaticResource Small}" VerticalAlignment="Center"/></DockPanel>
    </StackPanel></Border>
    <Border x:Name="Question" Grid.Row="1" Style="{StaticResource Card}" BorderBrush="#69A7FF"><StackPanel>
     <TextBlock Text="Start with Windows?" FontWeight="SemiBold"/>
@@ -114,7 +115,7 @@ function New-GuidedWindow($on, [bool]$startup, [bool]$tray, [bool]$ask) {
 '@
     $w = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $xaml))
     $ui = @{ window = $w; on = $on; busy = $false; spot = $null }
-    foreach ($n in 'Gnome', 'Min', 'Quit', 'Dot', 'Status', 'Note', 'Claude', 'Gpt', 'Question', 'Yes', 'No', 'Scroll', 'Log', 'Startup', 'Tray', 'Update', 'Version', 'UpdateNote') { $ui[$n] = $w.FindName($n) }
+    foreach ($n in 'Gnome', 'Min', 'Quit', 'Dot', 'Status', 'Note', 'Claude', 'Gpt', 'Question', 'Yes', 'No', 'Scroll', 'Log', 'Startup', 'Tray', 'Update', 'Version', 'UpdateNote', 'SetupRow', 'Setup', 'SetupNote') { $ui[$n] = $w.FindName($n) }
     $fonts = Join-Path (Split-Path $PSScriptRoot) 'Media\Fonts'
     if (Test-Path $fonts) { $w.FontFamily = New-Object Windows.Media.FontFamily ([Uri]($fonts + '\')), './#Inter, Segoe UI' }
     $ico = Join-Path $PSScriptRoot 'GuidedAI.ico'
@@ -124,11 +125,12 @@ function New-GuidedWindow($on, [bool]$startup, [bool]$tray, [bool]$ask) {
     $ui.Startup.IsChecked = $startup; $ui.Tray.IsChecked = $tray
     $ui.Question.Visibility = if ($ask -and -not $startup) { 'Visible' } else { 'Collapsed' }
     # Every handler finds the window's parts through Tag, so nothing hangs on names elsewhere.
-    foreach ($n in 'Min', 'Quit', 'Yes', 'No', 'Startup', 'Tray', 'Update') { $ui[$n].Tag = $ui }
+    foreach ($n in 'Min', 'Quit', 'Yes', 'No', 'Startup', 'Tray', 'Update', 'Setup') { $ui[$n].Tag = $ui }
     $w.Tag = $ui
     $ui.Min.Add_Click({ $this.Tag.window.WindowState = 'Minimized' })
     $ui.Quit.Add_Click({ $this.Tag.window.Close() })
     $ui.Update.Add_Click({ & $this.Tag.on.update })
+    $ui.Setup.Add_Click({ & $this.Tag.on.setup })
     $ui.Yes.Add_Click({ $this.Tag.Startup.IsChecked = $true; $this.Tag.Question.Visibility = 'Collapsed'; & $this.Tag.on.asked })
     $ui.No.Add_Click({ $this.Tag.Question.Visibility = 'Collapsed'; & $this.Tag.on.asked })
     $changed = {
@@ -174,6 +176,11 @@ function Add-GuidedLine($ui, $text, $color = 'soft') {
     $ui.Scroll.ScrollToEnd()
 }
 function Set-GuidedStatus($ui, $color, $title, $note, $have) {
+    # Only while nobody can answer. The Claude app on its own is a common surprise.
+    $row = if ($have.claude -in 'missing', 'signin' -and $have.gpt -ne 'ready') { 'Visible' } else { 'Collapsed' }
+    if ("$($ui.SetupRow.Visibility)" -ne $row) { $ui.SetupRow.Visibility = $row }
+    $words, $button = if ($have.claude -eq 'signin') { 'Claude Code is installed. Sign in with your paid Claude plan.', 'Sign in' } else { 'One click adds Claude Code, which the Claude app doesn''t bring along. Needs a paid Claude plan.', 'Set up Claude' }
+    if ($ui.SetupNote.Text -ne $words) { $ui.SetupNote.Text = $words; $ui.Setup.Content = $button }
     if ($ui.Status.Text -ne $title) { $ui.Status.Text = $title; $ui.window.Title = "GuidedAI: $title" }
     if ($ui.Note.Text -ne $note) { $ui.Note.Text = $note }
     $ui.Dot.Fill = GuidedBrush $color

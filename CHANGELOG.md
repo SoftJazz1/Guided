@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.6.3 (beta)
+
+### Added
+- **Set up Claude** button in GuidedAI's window, shown when neither Claude nor GPT is ready. It installs Claude Code with Anthropic's own installer and opens the sign-in. The Claude desktop app alone isn't enough, and GuidedAI now says so. You need a paid Claude plan.
+
+### Changed
+- **Auto-accept never takes escorts**, or any other quest that starts for the whole group at once, so nobody misses it because one player was faster. That covers about 180 quests: the ones the game marks itself, and Forever's new escorts. Guided says so in chat, and you accept it when everyone is ready.
+- **The shopping list is only for the journey you're on**, and says which one at the top. Items for other quests, or for later parts of the route, are no longer on it.
+
+### Known limits
+- These changes are only tested outside the game so far. The setup button was tested with a stand-in for Anthropic's installer.
+- Forever's new escorts were picked out by their descriptions, so one may be missing. Please report it if Guided accepts one.
+
 ## 1.6.2 (beta)
 
 ### Changed

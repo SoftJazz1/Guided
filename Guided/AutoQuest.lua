@@ -1,5 +1,6 @@
 -- Optional: accepts the quests Guided suggests and hands in finished ones while you talk to someone. Both are off until
 -- the player turns them on in Settings, and holding Shift leaves everything to the player.
+-- Escorts and other quests that start for the whole group at once are always left to the player.
 -- It never picks between rewards, never spends money, and never confirms a player-versus-player quest.
 local _, G = ...
 local Auto = {}
@@ -43,7 +44,7 @@ end
 function Auto.Opened() open = true Auto.Gossip() end
 function Auto.Closed() open = false end
 
-local function worthTaking(id, trivial, repeatable)
+local function suggested(id, trivial, repeatable)
     if repeatable or not id or id == 0 or not G.Engine.Suggests(id) then return false end
     if G.Engine.step.quest == id then return true end
     if trivial then return false end
@@ -51,6 +52,16 @@ local function worthTaking(id, trivial, repeatable)
     local needs = G.Data.Demands(id)
     if needs.dungeon and not G.char.prefs.dungeons then return false end
     return not needs.group or needs.dungeon or G.char.prefs.group
+end
+local told = {}
+local function worthTaking(id, ...)
+    if not suggested(id, ...) then return false end
+    if not G.Data.Together(id) then return true end
+    if not told[id] then
+        told[id] = true
+        G.Print("This quest can start for everyone at once, so I don't accept it for you. Accept it when your group is ready.")
+    end
+    return false
 end
 
 -- Someone offers several things: finished quests first, then new ones.

@@ -316,7 +316,7 @@ function views.step(flow)
     local buy = not reviewing and G.Shop.Here() and G.Safe("shopping", G.Shop.Missing) or 0
     if buy > 0 then
         flow:Gap(10)
-        flow:Buttons({ { text = ("Shopping list (%d)"):format(buy), icon = "bag", tip = "Things from the auction house for your journey and quick hand-ins.", action = function() G.Panels.Shopping() end } })
+        flow:Buttons({ { text = ("Shopping list (%d)"):format(buy), icon = "bag", tip = "Only what the journey you're on needs: " .. (G.Shop.For() or "") .. ".", action = function() G.Panels.Shopping(false) end } })
     end
     if Help.OfferShorter() and not reviewing then
         flow:Gap(10)

@@ -7,6 +7,7 @@
 #   - it presses no keys, moves no mouse, and doesn't touch the game's memory, files or connection
 #   - it writes only to this folder and %LOCALAPPDATA%\GuidedAI (and a desktop shortcut, plus one in your Startup folder if you switch on Start with Windows)
 #   - it removes the GuidedAI_ folders that versions up to 1.6.1 made in Interface\AddOns, if nothing else is in them
+#   - only when you press Set up Claude does it run Anthropic's installer and sign-in (setup-claude.ps1)
 #   - only when you press Update, it gets the newest Guided from its GitHub page and writes it to Interface\AddOns\Guided (see update.ps1)
 #   - the AI runs locked: it can search the web and use the quest facts, and nothing else (see $Lock and $GptOff)
 # Adapted from "WoW AI" by chelinho139 (MIT license, see THIRD-PARTY-LICENSE.txt).
@@ -340,7 +341,7 @@ function TakeFacts {
 
 function FindClaude {
     if ($Claude) { if ($Claude -ne 'none') { return $Claude }; return }
-    foreach ($f in (Join-Path $env:USERPROFILE '.local\bin\claude.exe'), (Join-Path $env:APPDATA 'npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe')) { if (Test-Path $f) { return $f } }
+    foreach ($f in (Join-Path $env:USERPROFILE '.local\bin\claude.exe'), (Join-Path $env:APPDATA 'npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe'), (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\claude.exe')) { if (Test-Path $f) { return $f } }
     $c = Get-Command claude.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($c) { return $c.Path }
 }
@@ -559,6 +560,25 @@ function Step {
         CheckJob
     } catch { Say "Something went wrong: $($_.Exception.Message)" Yellow }
 }
+# ---- the Set up Claude button. Anthropic's installer and sign-in run in a window of their own.
+$script:setting = $null
+function Start-Setup {
+    if ($script:setting -and -not $script:setting.HasExited) { return }
+    $list = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $PSScriptRoot 'setup-claude.ps1') + '"'
+    $exe = FindClaude
+    if ($exe) { $list += ' -Exe "' + $exe + '"' }
+    $script:setting = Start-Process powershell.exe $list -PassThru
+    $script:nextSetup = Get-Date
+    Say 'Follow the steps in the window that opened.'
+}
+function CheckSetup {
+    if (-not $script:setting -or (Get-Date) -lt $script:nextSetup) { return }
+    $over = $script:setting.HasExited
+    $script:nextSetup = (Get-Date).AddSeconds(5)
+    if ($over -or (FindClaude)) { CheckAgents }
+    if ($have.claude -eq 'ready') { $script:setting = $null; Say 'Claude is ready.' Green }
+    elseif ($over) { $script:setting = $null; Say "Claude isn't ready yet. Press the button to try again." Yellow }
+}
 # ---- the Update button. It works beside the window, so nothing freezes meanwhile.
 $script:updating = $null
 function Start-Update {
@@ -604,6 +624,7 @@ try {
             tray = { param($yes) $state.tray = $yes; SaveState }
             asked = { $state.asked = $true; SaveState }
             update = { Start-Update }
+            setup = { Start-Setup }
         } (Test-GuidedStartup $Startup) ([bool]$state.tray) (-not $state.asked)
         Set-GuidedStatus $ui 'muted' 'Starting' 'One moment.' @{}
         if ([IO.File]::ReadAllText((Join-Path $AddOns 'Guided\Guided.toc')) -match '(?m)^## Version: (\S+)') { $ui.Version.Text = "Guided $($Matches[1])" }
@@ -615,7 +636,7 @@ try {
             try {
                 if (-not $script:prepared) { $script:prepared = $true; Prepare; if ($Update) { Start-Update } }
                 if (Done) { $timer.Stop(); $ui.window.Close(); return }
-                Step; Show-State; CheckUpdate
+                Step; Show-State; CheckUpdate; CheckSetup
             } catch { Say "Something went wrong: $($_.Exception.Message)" Yellow }
         })
         if ($Quiet -and $state.tray) { Hide-GuidedWindow $ui }

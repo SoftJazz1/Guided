@@ -43,7 +43,7 @@ Close the game fully before you update, too. A `/reload` doesn't load new files.
 - **Movable arrow** in four sizes, with travel by foot, flight, boat and Hearthstone.
 - **Target buttons** that target the monster or person you need and mark it with a star.
 - **Flight points and town reminders:** vendor, repair, restock and train.
-- **Shopping list:** what to buy at the auction house for a journey, and for quests you can hand in right away.
+- **Shopping list:** what to buy at the auction house for the journey you're on, and nothing else.
 - **Red dots** on the map and minimap where quest monsters spawn.
 - **No mobs? Swap layers:** one click asks for an invite to another layer, then leaves the group again. It also shows which layer you're on.
 - **Hunting facts:** your own drop rate and a respawn timer, measured while you play.
@@ -64,12 +64,13 @@ GuidedAI is only in the **`with-AI`** zip. The normal Guided zip has none of it:
 | Sends your question, level, race, class, place, quest log and progress to your own Claude or GPT | Send your character's name |
 | Passes the answer to the game with tiny empty files in `Guided\GuidedAI\signals`. Nothing is added to AddOns outside the Guided folder | Read or change the game's memory or connection |
 | When you press **Update**, downloads the newest version from this page, checks it and installs it in `AddOns\Guided` | Look for updates or install anything on its own |
+| When you press **Set up Claude**, runs Anthropic's own installer and sign-in in a separate window | See your password |
 | Lets the AI search the web and use Guided's quest facts | Let the AI run programs, change files, open your other files or use your connected accounts |
 
 **Setup**
 
 1. Install one of these, or both, and sign in with your own plan:
-   - **Claude:** [Claude Code](https://claude.com/claude-code). If you set an `ANTHROPIC_API_KEY` yourself, it bills that instead of your plan.
+   - **Claude:** Claude Code and a paid Claude plan. The Claude desktop app alone isn't enough. Press **Set up Claude** in GuidedAI's window (step 2), or [install it yourself](https://code.claude.com/docs/en/setup). If you set an `ANTHROPIC_API_KEY` yourself, it bills that instead of your plan.
    - **GPT:** the [Codex](https://openai.com/codex) app or command-line tool, with your ChatGPT account.
 
    Questions count toward that plan's normal limits.

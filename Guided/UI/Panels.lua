@@ -174,13 +174,20 @@ end
 function Panels.Shopping(journey)
     local f = window("Shopping", "Shopping list", 340)
     if not f.placed then f.placed = true f:ClearAllPoints() f:SetPoint("RIGHT", UIParent, "RIGHT", -60, 40) end
-    if journey then f.journey = journey elseif not f:IsShown() then f.journey = nil end
+    -- false: back to the journey being followed
+    if journey then f.journey = journey elseif journey == false or not f:IsShown() then f.journey = nil end
     f:Show()
     f.Redraw = function() Panels.Shopping() end
     draw(f, 340, function(flow)
-        local list = G.Shop.List(f.journey)
+        local list, _, name = G.Shop.List(f.journey)
         local house = G.Shop.open
-        flow:Text({ text = #list == 0 and (G.Shop.waiting and "Looking up the items..." or "Nothing to buy right now.")
+        local other = f.journey and f.journey ~= G.Journeys.Running()
+        if name then
+            flow:Text({ text = (other and "Only for: %s" or "Only for your journey: %s"):format(name), size = Style.size.small, weight = "semibold", color = "accent" })
+            if other then flow:Gap(3) flow:Text({ text = "You're not on this journey right now.", size = Style.size.small, color = "warning" }) end
+            flow:Gap(6)
+        end
+        flow:Text({ text = #list == 0 and (G.Shop.waiting and "Looking up the items..." or name and "Nothing to buy for it right now." or "Pick a journey first. The list only shows what that one needs.")
             or house and "Click an item to search for it. Check the price before you buy." or "From the auction house. Open it to search with one click.", size = Style.size.small, color = "soft" })
         for _, part in ipairs(list) do
             flow:Gap(14)
@@ -322,7 +329,7 @@ function pages.Guide(flow)
         { "Help buttons on each step", "Why?, More, and Help me get there.", s, "tips" },
         { "On your way", "Quest monsters and items you pass before the next stop.", s, "onTheWay" },
         { "Town reminders", "Repair, sell, train, and buy what a later quest needs.", s, "checklist" },
-        { "Shopping list", "Opens at the auction house when a journey or a quick hand-in needs something from there.", s, "shopping" },
+        { "Shopping list", "Opens at the auction house when the journey you're on needs something from there.", s, "shopping" },
         { "Quest pins on the map", "Blue pins for all your quests. The big one is your current step.", s, "mapPins", G.MapPins.Draw },
         { "Mob dots on the map", "Red dots where the current quest's monsters spawn, and those of a quest you hover.", s, "mapDots", G.MapPins.Draw },
         { "Mob dots on the minimap", "The same around you. They mark spawn points, not whether one is alive.", s, "miniDots", G.MapPins.Draw },
@@ -348,7 +355,7 @@ function pages.Quests(flow)
     flow:Text({ text = "Do it for me", weight = "semibold" })
     flow:Gap(7)
     switches(flow, {
-        { "Accept quests", "Only the ones Guided suggests. Hold Shift to read one first.", s, "autoAccept" },
+        { "Accept quests", "Only the ones Guided suggests, never escorts. Hold Shift to read one first.", s, "autoAccept" },
         { "Hand in quests", "Stops when there's a reward to choose.", s, "autoTurnIn" },
     })
 end

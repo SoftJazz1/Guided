@@ -189,12 +189,12 @@ function Chat.Connect(again)
 end
 
 local ADD = {
-    claude = "Install Claude Code from claude.com/claude-code, open a terminal, type claude and sign in with your own plan.",
+    claude = "Press “Set up Claude” in the GuidedAI window. The Claude desktop app alone isn't enough, and the free plan doesn't work.",
     gpt = "Install the Codex app or Codex CLI from openai.com/codex, open it once and sign in with your own ChatGPT account.",
 }
-local SIGNIN = { claude = "Open a terminal, type claude and sign in. Then press Check again.", gpt = "Open Codex and sign in with your ChatGPT account. Then press Check again." }
-local STEPS = { "Install Claude Code (claude.com/claude-code) or Codex for GPT (openai.com/codex), and sign in with your own plan.",
-    "In the game folder, open Interface, AddOns, Guided, GuidedAI and double-click “Start GuidedAI”.", "Quit the game completely and start it again." }
+local SIGNIN = { claude = "Press “Sign in” in the GuidedAI window, or open a terminal, type claude and sign in. Then press Check again.", gpt = "Open Codex and sign in with your ChatGPT account. Then press Check again." }
+local STEPS = { "In the game folder, open Interface, AddOns, Guided, GuidedAI and double-click “Start GuidedAI”.",
+    "No Claude yet? Press “Set up Claude” in its window. It needs a paid Claude plan. For GPT, install Codex (openai.com/codex) and sign in.", "Quit the game completely and start it again." }
 
 local function body(flow)
     if not Link.Installed() then

@@ -131,6 +131,7 @@ function Text.For(step, detail)
         if task and task.tip and words ~= task.tip then words = words .. "\n" .. task.tip end
         if step.place.rough then words = words .. " Marker is approximate." end
     end
+    if step.type == "accept" and IsInGroup() and G.Data.Together(step.quest) then words = words .. "\nIt can start for everyone at once. Accept when your group is ready." end
     if step.type == "accept" and G.Tasks[step.quest] and G.Tasks[step.quest].comes then words = words .. "\n" .. G.Tasks[step.quest].comes end
     if step.note then words = words .. "\n" .. step.note end
     if step.quest and G.Nav.IsFar() then
