@@ -249,13 +249,6 @@ end
 -- Keeps a long written route walkable when the player isn't exactly on it.
 local function settle(list, guide)
     if not (guide and guide.chapter) then return end
-    if guide.whole then
-        -- Finish the zone you're in, then go to the next one. Inside a zone the written order counts.
-        local here = false
-        for _, action in ipairs(list) do if action.position and action.place.map == State.map then here = true break end end
-        for _, action in ipairs(list) do if here and action.position and action.place.map ~= State.map then action.score = action.score - 160 end end
-        return
-    end
     local last, first = G.char.reached and G.char.reached[guide.id], nil
     for _, action in ipairs(list) do
         if action.position then

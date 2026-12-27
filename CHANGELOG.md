@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.8.0 (beta)
+
+### Changed
+- **Less back and forth from level 20 to Mount Hyjal**, for Alliance and Horde. The same quests in a better order. In simulated runs of all 56 race and class pairs, the whole way from 1 to 60 takes about an hour less travel (Alliance 43.6 to 42.6 hours, Horde 48.4 to 47.0), with 13 to 16 fewer zone changes, and no more hard quests on average than before.
+- **Mount Hyjal is unchanged.**
+- **Half way through already?** Just go on. Finished quests stay finished, and Guided continues with what's left.
+
+### Known limits
+- The new order was only played by the simulator, not walked in the game yet. Travel times are estimates.
+- A few quests come one level earlier than before, others later.
+
 ## 1.7.5 (beta)
 
 ### Changed

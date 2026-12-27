@@ -49,6 +49,14 @@ function G.LoadSavedData()
     G.db, G.settings, G.char = GuidedDB, GuidedDB.settings, GuidedCharDB
     -- Before 1.4.0 a quest could be marked as not there from anywhere, even by mistake. Those marks go, once.
     if not G.char.missingChecked then G.char.unavailable, G.char.missingChecked = {}, true end
+    -- 1.8.0 put the steps from 20 to Mount Hyjal in another order, so how far someone was in those chapters says nothing any more.
+    if G.char.order ~= 2 then
+        for id in pairs(type(G.char.reached) == "table" and G.char.reached or {}) do
+            local n = tonumber(tostring(id):match("^[ah]%-main%-(%d+)$"))
+            if n and n < 16 then G.char.reached[id] = nil end
+        end
+        G.char.order = 2
+    end
     -- Until the player says otherwise, only experienced players start without the extra help.
     if type(G.settings.tips) ~= "boolean" then G.settings.tips = G.settings.detail ~= "experienced" end
 end
