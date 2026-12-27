@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.7 (beta)
+
+### Changed
+- **Mount Hyjal:** Fenwick's quests by the burrow (Branch Out, Tree Free, Supply Drop, Contents Under Pressure) are now done in one visit. Before, the route came back for the last three later.
+
+### Known limits
+- Tested outside the game only so far.
+
 ## 1.6.6 (beta)
 
 ### Added
