@@ -445,6 +445,7 @@ local titles = {
 }
 local labels = { spot = "Place you asked for", home = "Hearthstone", accept = "New quest", turnin = "Hand in quest", objective = "Quest goal", flight = "Flight point", level = "Level up", tidy = "Quest log full", dead = "Get back on your feet", dungeon = "Dungeon", finished = "Zone finished", data = "One more thing to install", loading = "Getting ready" }
 
+local KILLED = { kill = true, loot = true, gather = true }
 local function dress(step)
     step.key = step.key or step.type
     step.title = step.title or titles[step.type](step)
@@ -475,7 +476,8 @@ local function dress(step)
             if #step.nearby < 2 and other.key ~= step.key and not (other.type == "accept" and G.Tasks[other.quest] and G.Tasks[other.quest].rush) and other.place.x and n and enough(other) and not other.group then
                 local c2, n2, w2 = API.World(other.place.map, other.place.x, other.place.y)
                 if c2 == c and n2 and (n - n2) ^ 2 + (w - w2) ^ 2 < 120 ^ 2 then
-                    step.nearby[#step.nearby + 1] = { title = other.type == "accept" and ("Pick up “%s”"):format(other.questName) or other.type == "turnin" and ("Hand in “%s”"):format(other.questName) or titles[other.type](other), type = other.type, key = other.key, quest = other.quest, part = G.Journeys.Tag(other.quest, true) }
+                    step.nearby[#step.nearby + 1] = { title = other.type == "accept" and ("Pick up “%s”"):format(other.questName) or other.type == "turnin" and ("Hand in “%s”"):format(other.questName) or titles[other.type](other), type = other.type, key = other.key, quest = other.quest,
+                        person = other.place.kind == "npc" and other.place.name or nil, prey = other.type == "objective" and other.target ~= nil and KILLED[other.target.type] == true, part = G.Journeys.Tag(other.quest, true) }
                 end
             end
         end

@@ -49,7 +49,7 @@ function Way.Passing(step)
                     -- One monster by the road isn't worth a line, unless it is the only one there is.
                     if best and (count >= 3 or place.count and place.count < 3) then
                         local need = objective.numRequired or 0
-                        out[#out + 1] = { quest = id, type = target.type, count = count, amount = need > 1 and ("%d/%d"):format(objective.numFulfilled or 0, need) or nil,
+                        out[#out + 1] = { quest = id, type = target.type, count = count, person = place.kind == "npc" and place.name or nil, prey = target.type ~= "use", amount = need > 1 and ("%d/%d"):format(objective.numFulfilled or 0, need) or nil,
                             title = target.type == "loot" and target.name and place.name and ("%s, for %s"):format(place.name, target.name) or target.name or place.name }
                     end
                 end

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.8 (beta)
+
+### Changed
+- **Target list:** enemies under "On your way", and the people under "While you're there", can now be clicked in the target window too. The current step's names stay on top.
+
+### Known limits
+- Tested outside the game only so far.
+
 ## 1.6.7 (beta)
 
 ### Changed

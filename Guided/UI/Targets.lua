@@ -36,6 +36,9 @@ function Targets.Names(step)
     elseif step.type == "level" and step.place.kind == "npc" then
         add(step.place.name, true)
     end
+    -- Then whoever the main window lists under "While you're there" and "On your way".
+    for _, other in ipairs(step.nearby or {}) do add(other.person, other.prey) end
+    for _, goal in ipairs(step == Engine.step and G.Safe("on the way", G.Way.Passing, step) or {}) do add(goal.person, goal.prey) end
     return names, hunted
 end
 
