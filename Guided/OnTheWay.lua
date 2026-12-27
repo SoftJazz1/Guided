@@ -28,7 +28,7 @@ end
 function Way.Passing(step)
     local out = {}
     if not (G.settings.onTheWay and step and step.place and step.place.x and State.north) or State.dead or State.inDungeon then return out end
-    if step.place.map ~= State.map or step.type == "dungeon" or step.type == "dead" then return out end
+    if step.place.map ~= State.map or step.type == "dungeon" or step.type == "gear" or step.type == "dead" then return out end
     local where = yards(State.map)
     if not where then return out end
     local bn, bw = where(step.place.x, step.place.y)

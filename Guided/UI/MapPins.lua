@@ -238,13 +238,27 @@ local function shownQuest()
     local id = API.Call("C_SuperTrack.GetSuperTrackedQuestID")
     return id and Tracker.log[id] and id or nil
 end
+-- The quests whose monsters get dots: that one and those on the way. When none of them has any here, for example on the way
+-- to a hand-in, every quest that still needs a kill in this zone.
+local function shownQuests(map)
+    local out, seen, any = {}, {}, false
+    local function add(id)
+        if not id or seen[id] then return end
+        seen[id] = true
+        if #Data.PreySpots(id, map) > 0 then out[#out + 1], any = id, true end
+    end
+    add(shownQuest())
+    for _, goal in ipairs(Engine.step and G.Safe("on the way", G.Way.Passing, Engine.step) or {}) do add(goal.quest) end
+    if not any then for id in pairs(Tracker.log) do add(id) end end
+    return out
+end
 local function dotsOn(setting) return G.settings[setting] and G.char and G.char.setup and not G.char.paused end
 
 Pins.dots, Pins.mini = {}, {}
 local function mapDots(map, canvas, scale)
     local count, quests, done = 0, {}, {}
     if dotsOn("mapDots") and map and scale > 0 then
-        quests[1] = shownQuest()
+        quests = shownQuests(map)
         for _, spot in ipairs(Pins.hover or {}) do quests[#quests + 1] = spot.quest end
         local width, height = canvas:GetWidth(), canvas:GetHeight()
         holder.dots:SetScale(1 / scale) -- the map grows when zoomed in; the dots don't
@@ -264,8 +278,8 @@ end
 local ring
 local function miniSpots()
     ring.spots, ring.map = {}, G.State.map
-    local id = dotsOn("miniDots") and not G.State.inDungeon and shownQuest()
-    if not (id and ring.map) then return end
+    if not dotsOn("miniDots") or G.State.inDungeon or not ring.map then return end
+    local quests = shownQuests(ring.map)
     -- Zones are drawn straight, so three corners turn map numbers into yards.
     local land, n0, w0 = API.World(ring.map, 0, 0)
     local _, n1, w1 = API.World(ring.map, 0, 100)
@@ -273,7 +287,7 @@ local function miniSpots()
     if not (land and n1 and n2) then return end
     local function yards(x, y) return n0 + (n1 - n0) * y / 100 + (n2 - n0) * x / 100, w0 + (w1 - w0) * y / 100 + (w2 - w0) * x / 100 end
     ring.yards = yards
-    for _, spot in ipairs(Data.PreySpots(id, ring.map)) do ring.spots[#ring.spots + 1] = { yards(spot[1], spot[2]) } end
+    for _, id in ipairs(quests) do for _, spot in ipairs(Data.PreySpots(id, ring.map)) do ring.spots[#ring.spots + 1] = { yards(spot[1], spot[2]) } end end
 end
 local function miniDots()
     if ring.stale or ring.map ~= G.State.map then ring.stale = nil miniSpots() end

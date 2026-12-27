@@ -73,7 +73,12 @@ local function ready()
     if not built then build() end
     return true
 end
-function Journeys.Forget() built = nil end
+function Journeys.Forget() built = nil if G.Gear then G.Gear.Forget() end end
+-- Any quest followed back to its start, for the gear list.
+function Journeys.Trace(last)
+    local steps = Data.Record(last) and chain(last)
+    return steps and { steps = steps, total = #steps }
+end
 
 local function passed(journey, step)
     for _, id in ipairs(step.ids) do if Tracker.IsDone(id) then return true end end
@@ -83,6 +88,8 @@ local function passed(journey, step)
     end
     return false
 end
+
+Journeys.Passed = passed
 
 -- Where a chain stands: how much is done, what comes now, and what is in the way.
 function Journeys.Status(journey)
@@ -126,7 +133,7 @@ end
 -- What a quest belongs to: "Onyxia attunement, quest 3 of 14".
 function Journeys.Tag(id, short)
     local tag = id and ready() and tags[id]
-    if not tag then return end
+    if not tag then return G.Gear and G.Gear.Tag(id, short) end
     if short then return tag.journey.name end
     return ("%s, quest %d of %d"):format(tag.journey.name, tag.index, tag.journey.total)
 end
@@ -136,6 +143,7 @@ function Journeys.TakesGear(id)
     return tag and tag.journey.gear and Data.Record(id).class or false
 end
 function Journeys.Wants(id)
+    if G.Gear and G.Gear.Wants(id) then return true end
     local journey, tag = Journeys.Running(), ready() and tags[id]
     return journey ~= nil and tag ~= nil and tag ~= false and tag.journey == journey
 end
@@ -147,22 +155,17 @@ function Journeys.Start(journey)
     for _, one in ipairs(now) do G.char.unavailable[one.id] = nil for _, kind in ipairs({ "accept", "objective", "turnin" }) do G.char.skipped[kind .. ":" .. one.id] = nil end end
     G.char.spot = nil
     G.char.journey, G.char.dungeon, G.char.following, G.char.hunt = journey.key, nil, nil, nil
+    if G.char.gear then G.char.gear.on = false end
     G.Engine.suggestion = nil
     G.Engine.Rethink("journey")
 end
-function Journeys.Stop() G.char.journey = nil G.Engine.Rethink("journey paused") end
+function Journeys.Stop() G.char.journey = nil if G.char.gear then G.char.gear.on = false end G.Engine.Rethink("journey paused") end
 
 local ORDER = { accept = 1, objective = 2, turnin = 3 }
-function Journeys.Step()
-    local journey = Journeys.Running()
-    if not journey then return end
-    local done, now = Journeys.Status(journey)
-    if done == journey.total then
-        G.char.journey = nil
-        G.Print(journey.name .. ": all quests finished.")
-        return
-    end
-    local best, bestCost
+-- What can be done for a chain right now, each as a step of its own.
+function Journeys.Actions(journey)
+    local _, now = Journeys.Status(journey)
+    local out = {}
     for _, one in ipairs(now) do
         local quest, action = Data.Record(one.id), nil
         if one.active then
@@ -181,11 +184,26 @@ function Journeys.Step()
         end
         if action then
             action.guide, action.position, action.later, action.journey = nil, nil, nil, true
-            action.place = action.place or {}
-            local cost = ORDER[action.type] * 1000 + Selector.TravelCost(action.place)
-            if G.Engine.step and G.Engine.step.key == action.key and not G.Engine.rethink then cost = cost - 500 end
-            if not best or cost < bestCost then best, bestCost = action, cost end
+            action.place, action.order = action.place or {}, ORDER[action.type]
+            out[#out + 1] = action
         end
+    end
+    return out
+end
+
+function Journeys.Step()
+    local journey = Journeys.Running()
+    if not journey then return end
+    if Journeys.Status(journey) == journey.total then
+        G.char.journey = nil
+        G.Print(journey.name .. ": all quests finished.")
+        return
+    end
+    local best, bestCost
+    for _, action in ipairs(Journeys.Actions(journey)) do
+        local cost = action.order * 1000 + Selector.TravelCost(action.place)
+        if G.Engine.step and G.Engine.step.key == action.key and not G.Engine.rethink then cost = cost - 500 end
+        if not best or cost < bestCost then best, bestCost = action, cost end
     end
     return best
 end

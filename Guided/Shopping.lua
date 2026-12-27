@@ -70,6 +70,8 @@ local function use(one, have) for _, item in ipairs(one.items) do have[item.id] 
 -- What the list is for: the journey that runs, or the route being followed. Nothing else gets on it.
 -- Returns the name, the journey, the quests of the route. Nothing when neither is known.
 function Shop.For(journey)
+    local gear = G.Gear and (journey and journey.slots and journey or not journey and G.Gear.On())
+    if gear then return gear.name, gear, {}, true end
     journey = journey or G.Journeys.Running()
     if journey then return journey.name, journey end
     local map, step = G.char.route, Engine.step
@@ -93,8 +95,8 @@ function Shop.List(journey)
     local parts, seen, have = {}, {}, {}
     Shop.waiting = false
     if Data.status ~= "ready" then return parts, 0 end
-    local now, later, crafted, name, quests = {}, {}, {}, nil, nil
-    name, journey, quests = Shop.For(journey)
+    local now, later, crafted, name, quests, gear = {}, {}, {}, nil, nil, nil
+    name, journey, quests, gear = Shop.For(journey)
     local function look(id)
         if seen[id] then return end
         seen[id] = true
@@ -107,6 +109,15 @@ function Shop.List(journey)
         -- The rest you collect along the way. Only what nobody drops has to be bought.
         for i = #one.items, 1, -1 do if not one.items[i].made or one.items[i].done then table.remove(one.items, i) end end
         if #one.items > 0 and #crafted < MOST then one.missing = #one.items crafted[#crafted + 1] = use(one, have) end
+    end
+    if gear then
+        local pieces, made, asked = G.Gear.Shopping(entry, function(one) return use(one, have) end, have)
+        local missing = pieces.missing
+        if #pieces.items > 0 then parts[1] = { title = "PIECES YOU PICKED", note = "Too dear? Pick another one in your gear list.", quests = { pieces } } end
+        if #made > 0 then parts[#parts + 1] = { title = "OR HAVE THEM MADE", note = "What a crafter needs instead of buying the piece.", quests = made } end
+        if #asked > 0 then parts[#parts + 1] = { title = "FOR THE QUESTS", note = "In the order you'll need them.", quests = asked } end
+        for _, quest in ipairs(asked) do missing = missing + quest.missing end
+        return parts, missing, name
     end
     -- What you already carry the quest for comes first.
     for _, id in ipairs(quests or {}) do if Tracker.log[id] then look(id) end end
@@ -131,7 +142,7 @@ end
 local counted
 function Shop.Missing()
     if not G.settings.shopping then return 0 end
-    local key = tostring(G.char.journey) .. tostring(G.char.chapter) .. tostring(G.char.route)
+    local key = tostring(G.char.journey) .. tostring(G.char.chapter) .. tostring(G.char.route) .. tostring(G.Gear and G.Gear.On() and G.Gear.version)
     if not counted or counted.key ~= key or GetTime() - counted.at > 5 then
         local _, missing = Shop.List()
         counted = { key = key, at = GetTime(), missing = missing }

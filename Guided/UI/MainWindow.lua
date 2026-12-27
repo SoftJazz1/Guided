@@ -7,7 +7,7 @@ local Main = { open = {} }
 G.Main = Main
 local frame, distance, arrow, respawn, stop -- stop: how far the first stop of a trip is
 
-local icons = { accept = "accept", turnin = "turnin", flight = "flight", home = "home", spot = "pin", level = "star", dead = "ghost", finished = "flag", data = "bag", tidy = "bag", loading = "logo", dungeon = "fight" }
+local icons = { gear = "star", accept = "accept", turnin = "turnin", flight = "flight", home = "home", spot = "pin", level = "star", dead = "ghost", finished = "flag", data = "bag", tidy = "bag", loading = "logo", dungeon = "fight" }
 local targetIcons = { kill = "fight", loot = "bag", gather = "bag", buy = "bag", use = "target", talk = "talk", visit = "pin" }
 function Main.IconFor(step)
     return step.type == "objective" and (targetIcons[step.target and step.target.type] or "target") or icons[step.type] or "target"
@@ -150,6 +150,20 @@ local function card(flow, step, reviewing)
         flow:Buttons({ not step.inside and { text = "Show on Map", icon = "map", kind = "primary", off = not step.place.x, action = Nav.ShowOnMap } or false,
             step.ready > 0 and { text = ("Hand in %d now"):format(step.ready), action = G.Dungeons.HandIn } or false,
             { text = "End this trip", action = G.Dungeons.Stop } })
+    elseif step.type == "gear" then
+        for _, line in ipairs(step.lines) do
+            flow:Icon(line.quest and "target" or "bag", 13, "muted", 0, 2)
+            flow:Text({ text = line.quest and (line.accept and "Pick up “%s”" or "Quest: %s"):format(line.text) or line.from and ("%s: %s"):format(line.from, line.text) or line.text, size = Style.size.small, color = "soft", indent = 21 })
+            local note = (line.part and line.part ~= step.place.name and line.part .. ". " or "") .. (line.note or "")
+            if note ~= "" then flow:Gap(2) flow:Text({ text = note, size = Style.size.small, color = "muted", indent = 21 }) end
+            flow:Gap(6)
+        end
+        flow:Gap(6)
+        flow:Buttons({ step.place.x and not step.inside and { text = "Show on Map", icon = "map", kind = "primary", action = Nav.ShowOnMap } or false,
+            step.buy and { text = "Shopping list", icon = "bag", kind = "primary", action = function() G.Panels.Shopping(false) end } or false,
+            { text = "Gear list", icon = "star", action = function() G.Panels.Gear() end },
+            step.wing and not step.inside and { text = "Another dungeon", tip = "Puts this one off", action = Engine.Skip } or false,
+            { text = "Pause", tip = "Goes back to the normal guide. Start it again from your gear list.", action = G.Gear.Stop } })
     elseif step.type == "data" then
         flow:Buttons({ { text = "Check again", kind = "primary", action = function() G.Start() end } })
     elseif step.type == "finished" or step.type == "level" then
@@ -218,7 +232,7 @@ function views.step(flow)
         flow.box.frame.hot = "raised"
         flow:Close() flow:Gap(10)
     end
-    if State.inDungeon and step.type ~= "dungeon" then
+    if State.inDungeon and step.type ~= "dungeon" and not (step.type == "gear" and step.inside) then
         flow:Open({ pad = 12, padY = 10, edge = "accent", edgeAlpha = 0.4 })
         flow:Text({ text = "You're in a dungeon. Your outdoor place is saved and I'll catch up when you leave.", size = Style.size.small, color = "soft" })
         flow:Close() flow:Gap(10)
@@ -694,7 +708,7 @@ function Main.Draw()
         info:Open({ pad = 10, padY = 7, fill = "surface", edgeAlpha = 0.8, hot = "raised", tip = (route.name or route.zone) .. (route.chosen and "\nYour chosen route: " .. route.chosen or "") .. "\nClick to choose a different route", action = function() G.Panels.Routes() end })
         info:Icon("chevron_right", 13, "muted", info.box.width - 13, 0)
         if route.total > 0 then
-            local unit = route.guide and "Step" or "Quests done:"
+            local unit = route.guide and "Step" or route.pieces and "Pieces:" or "Quests done:"
             local count = route.guide and math.min(route.done + 1, route.total) or route.done
             info:Text({ text = ("%s %d of %d"):format(unit, count, route.total), size = Style.size.label, color = "muted", align = "RIGHT", right = 18, float = true })
         end
@@ -717,7 +731,7 @@ function Main.Draw()
     foot:Start(inner)
     if view == "step" then
         local reviewing = Engine.reviewing
-        local quest = Engine.step and (Engine.step.quest or Engine.step.type == "flight" or Engine.step.type == "home" or Engine.step.type == "spot")
+        local quest = Engine.step and (Engine.step.quest or Engine.step.type == "flight" or Engine.step.type == "home" or Engine.step.type == "spot" or Engine.step.wing or Engine.step.type == "gear" and Engine.step.later)
         foot:Buttons({
             { text = "Back", icon = "chevron_left", kind = "quiet", off = #Engine.history == 0 or reviewing == 1, tip = "Look at the step before this", action = Engine.Back },
             { text = "I'm Lost", icon = "help", kind = "help", action = function() Main.tip, Engine.reviewing = nil, nil go("lost")() end },

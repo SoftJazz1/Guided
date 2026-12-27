@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.7.0 (beta)
+
+### Added
+- **Rogue pre-BiS (Hemorrhage):** a gear list for level 60 before raids, under Choose a route, Journeys. Rogues only, both factions.
+  - **Your choice:** every slot has other pieces to pick from, with where each one comes from. A slot can also be left out.
+  - **Guided leads the way:** quests from start to hand-in, dungeons with the boss for each piece, and the trader in Booty Bay once you have enough Tarnished Undermine Reals. "Get this one first" puts a piece at the top.
+  - **Shopping list:** the pieces to buy, what a crafter needs for the main ones, and what the quests ask for.
+  - Pieces are ticked off once they are in your bags or bank. Guided never buys, equips or picks a reward for you.
+
+### Fixed
+- **Red dots:** animals that never attack first, such as Rustleaf Foxes, had no dots. That was about 50 quest goals for each side.
+- **Red dots** stay when your current step is a pickup or a hand-in: they show the monsters of quests on your way, or of any unfinished quest in the zone.
+- **The Left Piece of Lord Valthalak's Amulet** (Tier 0.5) now leads to the bosses the quest itself names.
+
+### Known limits
+- Tested outside the game only so far, including the gear list.
+- Nobody has recorded handing in quests 17 and 29 of the Darkmantle chain yet, so those rewards come from the game's own data.
+- Persuader: the smith seems to need Master Hammersmith. Ask before you buy materials.
+
 ## 1.6.8 (beta)
 
 ### Changed

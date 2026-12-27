@@ -443,7 +443,7 @@ local titles = {
         return lead and t.name and lead .. t.name or s.questName
     end,
 }
-local labels = { spot = "Place you asked for", home = "Hearthstone", accept = "New quest", turnin = "Hand in quest", objective = "Quest goal", flight = "Flight point", level = "Level up", tidy = "Quest log full", dead = "Get back on your feet", dungeon = "Dungeon", finished = "Zone finished", data = "One more thing to install", loading = "Getting ready" }
+local labels = { gear = "Your gear list", spot = "Place you asked for", home = "Hearthstone", accept = "New quest", turnin = "Hand in quest", objective = "Quest goal", flight = "Flight point", level = "Level up", tidy = "Quest log full", dead = "Get back on your feet", dungeon = "Dungeon", finished = "Zone finished", data = "One more thing to install", loading = "Getting ready" }
 
 local KILLED = { kill = true, loot = true, gather = true }
 local function dress(step)
@@ -463,7 +463,7 @@ local function dress(step)
             table.insert(step.warnings, ("This quest is %d levels above you. It may be tough on your own."):format(gap))
         end
     end
-    if step.place.dungeon and step.type ~= "turnin" and step.type ~= "dungeon" then table.insert(step.warnings, ("This takes place in a dungeon: %s."):format(step.place.dungeon)) end
+    if step.place.dungeon and step.type ~= "turnin" and step.type ~= "dungeon" and step.type ~= "gear" then table.insert(step.warnings, ("This takes place in a dungeon: %s."):format(step.place.dungeon)) end
     if (G.char.deaths[step.key] or 0) >= 3 then
         table.insert(step.warnings, "This spot has been rough. It's fine to come back a level later: choose “Do something else”.")
     end
@@ -513,6 +513,8 @@ local function tidyStep()
     if #worst == 0 then return end
     return { type = "tidy", title = "Make room in your quest log", drop = worst }
 end
+
+Engine.Tidy = tidyStep
 
 -- Stormwind, Orgrimmar, Ironforge, Thunder Bluff, Darnassus and Undercity: nothing to fight, so nowhere to level.
 local cities = { [1453] = true, [1454] = true, [1455] = true, [1456] = true, [1457] = true, [1458] = true }
@@ -584,6 +586,8 @@ local function choose()
     if trip then return trip end
     local journey = G.Journeys.Step()
     if journey then return journey end
+    local gear = G.Gear and G.Gear.Step()
+    if gear then return gear end
     -- The player chose to stay and hunt. That lasts for one level, or until they leave the zone.
     local hunt = G.char.hunt
     if hunt and not State.inDungeon and (hunt.map ~= State.map or State.level >= hunt.goal) then G.char.hunt, hunt = nil, nil end
@@ -679,6 +683,11 @@ function Engine.RouteInfo()
     if G.char.dungeon then
         local done, total = G.Dungeons.Progress()
         return { map = State.map, zone = State.zone, name = "Dungeon trip: " .. G.char.dungeon.name, done = done, total = total }
+    end
+    local gear = Engine.step and Engine.step.journey and G.Gear and G.Gear.On()
+    if gear then
+        local _, have, total = G.Gear.Status()
+        return { map = State.map, zone = State.zone, name = gear.name, journey = true, pieces = true, done = have, total = total }
     end
     if Engine.step and Engine.step.journey then
         local journey = G.Journeys.Running()
@@ -875,6 +884,7 @@ Engine.BringBack = bringBack
 function Engine.Skip()
     local step = Engine.step
     if step and step.type == "spot" then return Engine.EndSpot() end
+    if step and (step.wing or step.later and step.type == "gear") then return G.Gear.Later(step.wing or step.later) end
     if not (step and (step.quest or step.type == "flight" or step.type == "home")) then return end
     G.char.skipped[step.key] = Engine.ComesBack(step) and time() or true
     if step.quest then

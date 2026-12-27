@@ -94,6 +94,7 @@ function Facts.Now()
     end
     table.sort(log)
     out[#out + 1] = "Quest log: " .. (#log > 0 and table.concat(log, ", ") or "empty")
+    out[#out + 1] = G.Gear and G.Gear.Facts() or nil
     return short(table.concat(out, "\n"), 2500)
 end
 

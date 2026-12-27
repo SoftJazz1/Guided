@@ -107,7 +107,8 @@ The link is adapted from [WoW AI](https://github.com/chelinho139/wow-ai) by chel
 - Routes use quests up to four levels above you. If your class struggles alone, lower the limit in Settings, Quests.
 - A few quests in the data may not exist in the game. Use More, then "It isn't here".
 - You may have to hunt a little near 60 if quests take fewer fights than planned.
-- No routes inside dungeons and no gear advice.
+- No routes inside dungeons.
+- One gear list so far: rogue, Hemorrhage, for level 60 before raids. Other classes have none yet.
 - English only. Quest and character names follow the game's language.
 
 ## Credits

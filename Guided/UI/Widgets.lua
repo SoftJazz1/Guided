@@ -119,7 +119,14 @@ function W.Tip(frame, text, around)
         GameTooltip:SetPoint("TOP", around, "BOTTOM", 0, -4)
     end
 end
-local function tooltip(frame) if frame.tip then W.Tip(frame, frame.tip) end end
+-- A number is an item: the game's own description of it.
+local function tooltip(frame)
+    if type(frame.tip) == "number" then
+        GameTooltip:SetOwner(frame, "ANCHOR_RIGHT")
+        GameTooltip:SetItemByID(frame.tip)
+        GameTooltip:Show()
+    elseif frame.tip then W.Tip(frame, frame.tip) end
+end
 
 ---------------------------------------------------------------------------------------- buttons
 

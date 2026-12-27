@@ -2,7 +2,7 @@
 ## Title: |cff69a7ffGuided|r
 ## Notes: Friendly, step-by-step leveling help. It always tells you what to do next and how to get there.
 ## Author: Guided
-## Version: 1.6.8
+## Version: 1.7.0
 ## Category: Quests
 ## IconTexture: Interface\AddOns\Guided\Media\logo.tga
 ## OptionalDeps: QuestieDB, Questie, TomTom
@@ -26,6 +26,7 @@ TravelPlanner.lua
 RouteSelector.lua
 Dungeons.lua
 Journeys.lua
+GearGuide.lua
 Guides\Chapter.lua
 Guides\Alliance_1_20.lua
 Guides\Alliance_20_60.lua

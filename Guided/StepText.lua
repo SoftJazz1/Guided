@@ -109,6 +109,16 @@ function make.dungeon(step, detail)
     if step.inside then return step.title:find("^All") and "Everything is ready to hand in." or "" end
     return detail == "beginner" and "All your quests for it are in your log. A dungeon is made for five players: find a group first, then follow the arrow to the way in." or "You have every quest for it. Bring a group."
 end
+function make.gear(step)
+    if step.shop then return ("Pix Xizzix in Booty Bay sells it for %d Tarnished Undermine Reals. You have enough."):format(step.cost) end
+    if step.reals then return G.State.level < 60 and "Pix Xizzix sells to level 60 characters." or "Dungeon bosses around level 55 and up drop them, once a day each. Run any dungeon you like." end
+    if step.fetch then return ("“%s” takes it. You're wearing it or it's in the bank."):format(step.fetch) end
+    if step.book then return "It's in your bags and starts the quest. Hand it in at the library in Dire Maul North." end
+    if step.need then return step.need .. " The auction house usually has it." end
+    if step.buy then return "Check the prices first, or pick something cheaper in your gear list." end
+    if step.wing then return step.warn and "Bring a group. " .. step.warn or step.inside and "" or "Bring a group." end
+    return step.inside and "" or "Open your gear list to see what each piece is waiting for, or pick another one."
+end
 function make.finished() return "There are no more quests here that suit your level. Open the route list to see where to go next." end
 function make.data() return "Guided can still follow the quests in your log, but it needs the free QuestieDB addon to know where things are and what comes next. Install QuestieDB from CurseForge, then restart the game." end
 function make.loading() return "Looking at your level and the quests you've already done. This takes a few seconds." end
@@ -154,6 +164,8 @@ function Text.Why(step)
         out[#out + 1] = "This quest is already in your log, so finishing it moves you forward."
     elseif step.type == "flight" then
         out[#out + 1] = "Once you know this stop you can fly here from other flight masters."
+    elseif step.type == "gear" then
+        out[#out + 1] = "It has something you picked in your gear list."
     elseif step.type == "spot" then
         out[#out + 1] = "You asked GuidedAI where this is."
     elseif step.type == "home" then

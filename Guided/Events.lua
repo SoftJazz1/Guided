@@ -54,7 +54,7 @@ function on.PLAYER_LEVEL_UP(level)
 end
 -- Looting something that starts a quest is worth mentioning.
 function on.BAG_UPDATE_COOLDOWN() G.Targets.Waits() end
-function on.BAG_UPDATE_DELAYED() G.Safe("shopping", G.Panels.ShoppingChanged) G.Safe("quest items", G.Targets.Draw) if Data.CheckBags() then G.Fire("REFRESH", "bags changed") end end
+function on.BAG_UPDATE_DELAYED() G.Safe("shopping", G.Panels.ShoppingChanged) if G.Gear then G.Safe("gear", G.Gear.Bags) end G.Safe("quest items", G.Targets.Draw) if Data.CheckBags() then G.Fire("REFRESH", "bags changed") end end
 function on.QUEST_ACCEPTED()
     G.Fire("REFRESH", "quest accepted")
     C_Timer.After(0.7, function() if G.Safe("bags", Data.CheckBags) then G.Fire("REFRESH", "bags changed") end end)

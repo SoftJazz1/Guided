@@ -51,6 +51,9 @@ local function dungeonPlace(area)
     return { dungeon = entry[1], map = door and areaToMap[door[1]], x = door and door[2], y = door and door[3] }
 end
 
+-- The way into a dungeon, or into one part of it.
+function Data.Door(area) return dungeonPlace(area) end
+
 -- The dungeon whose entrance is right beside a place, like the mine in front of the Deadmines.
 function Data.DungeonBeside(place)
     if not (place and place.map and place.x) then return end
@@ -419,12 +422,19 @@ function Data.Starter(id)
 end
 
 -- Names of what an item comes from, plus the best place to find it.
-local function itemTarget(item, preferMap)
+-- asked: who the quest itself wants dead. When one of them drops it, that is the one to go to.
+local function itemTarget(item, preferMap, asked)
     local name, best = DB.Item.name(item), nil
     local sources, near, far, prey, things = {}, {}, {}, {}, {}
     for index, kind in ipairs({ "npc", "object" }) do
         local ids = (index == 1 and DB.Item.npcDrops(item) or DB.Item.objectDrops(item)) or {}
-        if kind == "npc" then for i = 1, math.min(#ids, 40) do if not isFriend(ids[i]) then prey[#prey + 1] = ids[i] end end
+        local own = {}
+        for _, id in ipairs(index == 1 and asked and ids or {}) do if asked[id] then own[#own + 1] = id end end
+        if #own > 0 then ids = own end
+        if kind == "npc" then
+            for i = 1, math.min(#ids, 40) do if not isFriend(ids[i]) then prey[#prey + 1] = ids[i] end end
+            -- Animals that never attack first count as friendly in the database. When only those drop it, they are the ones to hunt.
+            if #prey == 0 then for i = 1, math.min(#ids, 40) do if (DB.Npc.npcFlags(ids[i]) or 0) == 0 then prey[#prey + 1] = ids[i] end end end
         else for i = 1, math.min(#ids, 40) do things[i] = ids[i] end end
         for i = 1, math.min(#ids, 12) do
             local place = Data.Locate(kind, ids[i], preferMap)
@@ -529,7 +539,10 @@ function Data.Targets(id, preferMap)
         local place = Data.Locate("object", entry[1], preferMap)
         add(place and { type = "use", name = place.name, text = entry[2], place = place })
     end
-    for _, entry in ipairs(wanted[3] or {}) do add(itemTarget(entry[1], preferMap)) end
+    local asked = {}
+    for _, entry in ipairs(wanted[1] or {}) do asked[entry[1]] = true end
+    for _, entry in ipairs(wanted[5] or {}) do for _, other in ipairs(entry[1]) do asked[other] = true end end
+    for _, entry in ipairs(wanted[3] or {}) do add(itemTarget(entry[1], preferMap, asked)) end
     for _, entry in ipairs(wanted[5] or {}) do
         local place = Data.Locate("npc", entry[2] ~= 0 and entry[2] or entry[1][1], preferMap)
             or Data.Locate("npc", entry[1][1], preferMap)

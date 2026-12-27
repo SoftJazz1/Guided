@@ -33,6 +33,9 @@ function Targets.Names(step)
             local target = not objective.finished and Data.TargetFor(step.quest, objective, index)
             all(target)
         end
+    elseif step.type == "gear" then
+        if step.shop then add(step.place.name) end
+        for _, line in ipairs(step.inside and step.lines or {}) do add(line.from, true) end
     elseif step.type == "level" and step.place.kind == "npc" then
         add(step.place.name, true)
     end

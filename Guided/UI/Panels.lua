@@ -72,7 +72,27 @@ local function shops(journey)
 end
 
 -- Attunements and the tier 0.5 set.
+-- The gear list of this class, when Guided has one.
+local function gearCard(flow, f)
+    local guide = G.Gear and G.Gear.Guide()
+    if not guide then return end
+    local on, early = G.Gear.On(), State.level < guide.level
+    local _, have, total = G.Gear.Status()
+    flow:Open({ pad = 14, fill = on and "raised" or "surface", edge = on and "accent" or "border", edgeAlpha = on and 0.7 or 1 })
+    flow:Text({ text = early and "From level " .. guide.level or ("%d of %d"):format(have, total), size = Style.size.small, weight = "semibold", color = early and "muted" or have == total and "success" or "accent", align = "RIGHT", float = true, lift = 1 })
+    flow:Text({ text = guide.name, size = 15, weight = "semibold", right = 110 })
+    flow:Gap(4)
+    flow:Text({ text = guide.goal, size = Style.size.small, color = "soft" })
+    flow:Gap(8)
+    flow:Bar(total > 0 and have / total or 0, "accent", 3)
+    flow:Gap(11)
+    flow:Buttons({ { text = "Choose your gear", icon = "star", action = function() f:Hide() Panels.Gear() end },
+        on and { text = "Pause", action = function() G.Gear.Stop() f:Hide() end } or { text = "Start", off = early or have == total, action = function() G.Gear.Start() f:Hide() end } })
+    flow:Close()
+    flow:Gap(9)
+end
 local function journeyCards(flow, f)
+    gearCard(flow, f)
     local running = G.Journeys.Running()
     for _, journey in ipairs(G.Journeys.List()) do
         local done, now = G.Journeys.Status(journey)
@@ -169,6 +189,75 @@ function Panels.Routes()
     end)
 end
 
+-------------------------------------------------------------------------------------- gear list
+
+-- Every slot with the piece picked for it. Clicking one shows what else would do.
+function Panels.Gear()
+    local guide = G.Gear.Guide()
+    if not guide then return end
+    local f = window("Gear", "Your gear list", 460)
+    f:Show()
+    f.Redraw = Panels.Gear
+    draw(f, 460, function(flow)
+        local on, early = G.Gear.On(), State.level < guide.level
+        local list, have, total = G.Gear.Status()
+        flow:Text({ text = ("%d of %d"):format(have, total), size = Style.size.small, weight = "semibold", color = "accent", align = "RIGHT", float = true })
+        flow:Text({ text = guide.name, weight = "semibold", right = 80 })
+        flow:Gap(4)
+        flow:Text({ text = "Click a slot to pick something else. Hover to see the item.", size = Style.size.small, color = "soft" })
+        flow:Gap(10)
+        flow:Buttons({ on and { text = "Pause", action = function() G.Gear.Stop() Panels.Gear() end } or { text = early and "From level " .. guide.level or "Start", kind = "primary", off = early or have == total, action = function() G.Gear.Start() Panels.Gear() end },
+            { text = "Shopping list", icon = "bag", action = function() Panels.Shopping(guide) end },
+            next(G.char.gear and G.char.gear.picks or {}) ~= nil and { text = "Back to the list", tip = "Undoes every change you made here", kind = "quiet", action = function() G.Gear.Reset() Panels.Gear() end } or false })
+        local sets = G.Gear.Sets()
+        if #sets > 0 then
+            flow:Gap(12)
+            for _, set in ipairs(sets) do
+                local full = set.have >= set.need
+                flow:Icon(full and "check" or "warning", 13, full and "success" or "warning", 0, 1)
+                flow:Text({ text = ("%s %d/%d: %s"):format(set.name, math.min(set.have, set.need), set.need, set.gives), size = Style.size.small, color = full and "soft" or "warning", indent = 21 })
+                flow:Gap(4)
+            end
+        end
+        if guide.note then flow:Gap(4) flow:Text({ text = guide.note, size = Style.size.small, color = "muted" }) end
+        flow:Gap(12)
+        for _, one in ipairs(list) do
+            local slot, id = one.slot, one.id
+            local opened, focus = f.slot == slot.key, G.Gear.Focused() == slot.key
+            flow:Open({ pad = 12, padY = 9, fill = opened and "raised" or "surface", edge = (opened or focus) and "accent" or "border", hot = "raised", tip = id, action = function() f.slot = not opened and slot.key or nil Panels.Gear() end })
+            flow:Text({ text = one.has and "Have it" or not id and "Left out" or focus and "Going for it" or "", size = Style.size.small, weight = "semibold", color = one.has and "success" or focus and "accent" or "muted", align = "RIGHT", float = true })
+            flow:Text({ text = slot.name:upper(), size = Style.size.label, weight = "semibold", color = "muted", right = 90 })
+            flow:Gap(2)
+            flow:Text({ text = id and G.Gear.Item(id)[1] or "Nothing", weight = "semibold", color = id and "text" or "muted" })
+            if id and not one.has then flow:Gap(2) flow:Text({ text = G.Gear.How(id), size = Style.size.small, color = "soft" }) end
+            if opened then
+                if id and G.Gear.Why(id) then flow:Gap(4) flow:Text({ text = G.Gear.Why(id), size = Style.size.small, color = "muted" }) end
+                flow:Gap(9)
+                flow:Buttons({ id and not one.has and on and { text = focus and "Best order again" or "Get this one first", kind = focus and "help" or "primary", action = function() G.Gear.Focus(slot) Panels.Gear() end } or false,
+                    id and (not one.has or G.Gear.Marked(id)) and { text = G.Gear.Marked(id) and "I don't have it" or "I have it", tip = "Guided sees your bags and bank by itself. Use this if it missed it.", action = function() G.Gear.Mark(id) Panels.Gear() end } or false,
+                    id and { text = "Leave this slot out", kind = "quiet", action = function() G.Gear.Choose(slot, 0) Panels.Gear() end } or false })
+                flow:Gap(10)
+                flow:Text({ text = "INSTEAD", size = Style.size.label, weight = "semibold", color = "muted" })
+                for _, other in ipairs(G.Gear.Options(slot)) do
+                    if other ~= id then
+                        local item = G.Gear.Item(other)
+                        flow:Gap(6)
+                        flow:Open({ pad = 10, padY = 8, fill = "surface", hot = "hover", tip = other, action = function() G.Gear.Choose(slot, other) f.slot = nil Panels.Gear() end })
+                        flow:Text({ text = G.Gear.Has(other) and "Have it" or "Pick", size = Style.size.small, weight = "semibold", color = G.Gear.Has(other) and "success" or "accent", align = "RIGHT", float = true })
+                        flow:Text({ text = item[1], size = Style.size.small, weight = "semibold", right = 60 })
+                        flow:Gap(2)
+                        flow:Text({ text = G.Gear.How(other, true) .. " " .. (G.Gear.Why(other) or ""), size = Style.size.small, color = "soft" })
+                        flow:Close()
+                    end
+                end
+            end
+            flow:Close()
+            flow:Gap(7)
+        end
+    end)
+end
+function Panels.GearChanged() if windows.Gear and windows.Gear:IsShown() then Panels.Gear() end end
+
 ----------------------------------------------------------------------------------- shopping list
 
 function Panels.Shopping(journey)
@@ -181,9 +270,9 @@ function Panels.Shopping(journey)
     draw(f, 340, function(flow)
         local list, _, name = G.Shop.List(f.journey)
         local house = G.Shop.open
-        local other = f.journey and f.journey ~= G.Journeys.Running()
+        local other = f.journey and f.journey ~= (G.Gear and G.Gear.On() or G.Journeys.Running())
         if name then
-            flow:Text({ text = (other and "Only for: %s" or "Only for your journey: %s"):format(name), size = Style.size.small, weight = "semibold", color = "accent" })
+            flow:Text({ text = (other and "Only for: %s" or G.Gear and G.Gear.On() and "Only for your gear list: %s" or "Only for your journey: %s"):format(name), size = Style.size.small, weight = "semibold", color = "accent" })
             if other then flow:Gap(3) flow:Text({ text = "You're not on this journey right now.", size = Style.size.small, color = "warning" }) end
             flow:Gap(6)
         end
@@ -201,14 +290,14 @@ function Panels.Shopping(journey)
                 local find = {}
                 for _, item in ipairs(quest.items) do
                     local count = item.need and ("%d/%d"):format(item.have, item.need)
-                    if house and not item.done then
+                    if house and not item.done and not item.note then
                         find[#find + 1] = { text = item.name .. (count and "  " .. count or ""), icon = "bag", tip = item.seller and "Also sold by " .. item.seller .. "." or nil, action = function()
                             if not G.Shop.Find(item.name) then G.Print("Open the auction house's Buy tab first, then click the item again.") end
                         end }
                     else
                         flow:Gap(5)
                         flow:Text({ text = count or item.done and "Have it" or "", size = Style.size.small, weight = "semibold", color = item.done and "success" or "soft", align = "RIGHT", float = true })
-                        flow:Text({ text = item.name .. (item.seller and not item.done and ", also sold by " .. item.seller or ""), size = Style.size.small, color = item.done and "muted" or "soft", right = 56 })
+                        flow:Text({ text = item.name .. (item.note and not item.done and ", " .. item.note or item.seller and not item.done and ", also sold by " .. item.seller or ""), size = Style.size.small, color = item.done and "muted" or "soft", right = 56 })
                     end
                 end
                 if #find > 0 then flow:Gap(9) flow:Buttons(find) end
