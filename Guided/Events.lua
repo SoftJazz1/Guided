@@ -54,7 +54,7 @@ function on.PLAYER_LEVEL_UP(level)
 end
 -- Looting something that starts a quest is worth mentioning.
 function on.BAG_UPDATE_COOLDOWN() G.Targets.Waits() end
-function on.BAG_UPDATE_DELAYED() G.Safe("quest items", G.Targets.Draw) if Data.CheckBags() then G.Fire("REFRESH", "bags changed") end end
+function on.BAG_UPDATE_DELAYED() G.Safe("shopping", G.Panels.ShoppingChanged) G.Safe("quest items", G.Targets.Draw) if Data.CheckBags() then G.Fire("REFRESH", "bags changed") end end
 function on.QUEST_ACCEPTED()
     G.Fire("REFRESH", "quest accepted")
     C_Timer.After(0.7, function() if G.Safe("bags", Data.CheckBags) then G.Fire("REFRESH", "bags changed") end end)
@@ -88,6 +88,8 @@ function on.PLAYER_SOFT_INTERACT_CHANGED() G.Tags.Near() end
 function on.CVAR_UPDATE(name) G.Tags.SettingChanged(name) end
 -- The first visit may only show "New flight path discovered" and no map.
 function on.UI_INFO_MESSAGE(_, message) if ERR_NEWTAXIPATH and message == ERR_NEWTAXIPATH then flightMaster() end end
+function on.AUCTION_HOUSE_SHOW() G.Shop.Opened() end
+function on.AUCTION_HOUSE_CLOSED() G.Shop.Closed() end
 function on.HEARTHSTONE_BOUND() C_Timer.After(0.5, function() G.Safe("home", G.Travel.SetHomeHere) G.Safe("home", Engine.HomeSet) G.Fire("REFRESH", "home set") end) end
 function on.TRAINER_SHOW() G.char.trainedAt = State.level G.Fire("REFRESH", "trainer") end
 function on.PLAYER_REGEN_DISABLED() G.Targets.FightStarts() Main.inCombat = true G.Safe("object arrow", G.Tags.Fight) if G.settings.hideInCombat then Main.UpdateVisibility() end end

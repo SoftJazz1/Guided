@@ -104,6 +104,19 @@ function Journeys.Status(journey)
     return done, now
 end
 
+-- The quests still to do, in order.
+function Journeys.Left(journey)
+    local out = {}
+    for _, step in ipairs(journey.steps) do
+        if not passed(journey, step) then
+            local pick = step.ids[1]
+            for _, id in ipairs(step.ids) do if Tracker.log[id] then pick = id end end
+            if not (Tracker.log[pick] and Tracker.log[pick].ready) then out[#out + 1] = pick end
+        end
+    end
+    return out
+end
+
 function Journeys.List() return ready() and built or {} end
 function Journeys.Running()
     if not (G.char.journey and ready()) then return end

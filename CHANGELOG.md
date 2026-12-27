@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.0 (beta)
+
+### Added
+- **Shopping list** for the auction house. It lists what the journey you follow asks for, such as the crafted items of the tier 0.5 set, and quests on your route you can hand in right away once you have their items. It opens by itself at the auction house, and one click searches for an item. Guided never buys anything and doesn't know prices. Also under Journeys, and you can switch it off under Settings, Guide.
+
+### Known limits
+- Only tested outside the game so far.
+
 ## 1.5.0 (beta)
 
 ### Added

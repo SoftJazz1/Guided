@@ -65,6 +65,12 @@ local function dungeonCards(flow, f)
     end
 end
 
+-- Whether a journey wants anything from other players.
+local function shops(journey)
+    local list = G.Shop.List(journey)
+    for _, part in ipairs(list) do if part.title == journey.name:upper() then return true end end
+end
+
 -- Attunements and the tier 0.5 set.
 local function journeyCards(flow, f)
     local running = G.Journeys.Running()
@@ -72,6 +78,7 @@ local function journeyCards(flow, f)
         local done, now = G.Journeys.Status(journey)
         local mine, first, finished = running == journey, now[1], done == journey.total
         local early = State.level < journey.level
+        local shop = not finished and G.Safe("shopping", shops, journey)
         flow:Open({ pad = 14, fill = mine and "raised" or "surface", edge = mine and "accent" or "border", edgeAlpha = mine and 0.7 or 1 })
         flow:Text({ text = finished and "Finished" or early and "From level " .. journey.level or ("%d of %d"):format(done, journey.total), size = Style.size.small, weight = "semibold",
             color = finished and "success" or early and "muted" or "accent", align = "RIGHT", float = true, lift = 1 })
@@ -91,11 +98,20 @@ local function journeyCards(flow, f)
                     size = Style.size.small, color = gone and "warning" or "text" })
                 flow:Gap(11)
                 flow:Buttons({ mine and not gone and { text = "Pause journey", action = function() G.Journeys.Stop() f:Hide() end }
-                    or { text = gone and "Look again" or done > 0 and "Continue" or "Start", off = first.why ~= nil and not gone, action = function() G.Journeys.Start(journey) f:Hide() end } })
+                    or { text = gone and "Look again" or done > 0 and "Continue" or "Start", off = first.why ~= nil and not gone, action = function() G.Journeys.Start(journey) f:Hide() if shop then Panels.Shopping(journey) end end },
+                    shop and { text = "Shopping list", icon = "bag", action = function() Panels.Shopping(journey) end } or false })
+            elseif shop then
+                flow:Gap(11)
+                flow:Buttons({ { text = "Shopping list", icon = "bag", action = function() Panels.Shopping(journey) end } })
             end
         end
         flow:Close()
         flow:Gap(9)
+    end
+    -- Shown again once the game has loaded the items, so the shopping buttons appear.
+    if G.Shop.waiting and (f.looks or 0) < 4 then
+        f.looks = (f.looks or 0) + 1
+        C_Timer.After(1, function() if f:IsShown() and f.journeys then Panels.Routes() end end)
     end
 end
 
@@ -152,6 +168,55 @@ function Panels.Routes()
         flow:Buttons({ { text = f.all and "Show fewer" or "Show every zone", kind = "quiet", action = function() f.all = not f.all f.first = true Panels.Routes() end } })
     end)
 end
+
+----------------------------------------------------------------------------------- shopping list
+
+function Panels.Shopping(journey)
+    local f = window("Shopping", "Shopping list", 340)
+    if not f.placed then f.placed = true f:ClearAllPoints() f:SetPoint("RIGHT", UIParent, "RIGHT", -60, 40) end
+    if journey then f.journey = journey elseif not f:IsShown() then f.journey = nil end
+    f:Show()
+    f.Redraw = function() Panels.Shopping() end
+    draw(f, 340, function(flow)
+        local list = G.Shop.List(f.journey)
+        local house = G.Shop.open
+        flow:Text({ text = #list == 0 and (G.Shop.waiting and "Looking up the items..." or "Nothing to buy right now.")
+            or house and "Click an item to search for it. Check the price before you buy." or "From the auction house. Open it to search with one click.", size = Style.size.small, color = "soft" })
+        for _, part in ipairs(list) do
+            flow:Gap(14)
+            flow:Text({ text = part.title, size = Style.size.label, weight = "semibold", color = "muted" })
+            flow:Gap(3)
+            flow:Text({ text = part.note, size = Style.size.small, color = "muted" })
+            for _, quest in ipairs(part.quests) do
+                flow:Gap(8)
+                flow:Open({ pad = 12, padY = 10 })
+                flow:Text({ text = quest.name, size = Style.size.small, weight = "semibold" })
+                local find = {}
+                for _, item in ipairs(quest.items) do
+                    local count = item.need and ("%d/%d"):format(item.have, item.need)
+                    if house and not item.done then
+                        find[#find + 1] = { text = item.name .. (count and "  " .. count or ""), icon = "bag", tip = item.seller and "Also sold by " .. item.seller .. "." or nil, action = function()
+                            if not G.Shop.Find(item.name) then G.Print("Open the auction house's Buy tab first, then click the item again.") end
+                        end }
+                    else
+                        flow:Gap(5)
+                        flow:Text({ text = count or item.done and "Have it" or "", size = Style.size.small, weight = "semibold", color = item.done and "success" or "soft", align = "RIGHT", float = true })
+                        flow:Text({ text = item.name .. (item.seller and not item.done and ", also sold by " .. item.seller or ""), size = Style.size.small, color = item.done and "muted" or "soft", right = 56 })
+                    end
+                end
+                if #find > 0 then flow:Gap(9) flow:Buttons(find) end
+                flow:Close()
+            end
+        end
+    end)
+    -- Names and amounts the game hadn't loaded yet.
+    if G.Shop.waiting and (f.tries or 0) < 5 then
+        f.tries = (f.tries or 0) + 1
+        C_Timer.After(1, function() if f:IsShown() then G.Safe("shopping", Panels.Shopping) end end)
+    elseif not G.Shop.waiting then f.tries = 0 end
+end
+function Panels.ShoppingChanged() if windows.Shopping and windows.Shopping:IsShown() then Panels.Shopping() end end
+function Panels.CloseShopping() if windows.Shopping then windows.Shopping:Hide() end end
 
 ---------------------------------------------------------------------------------------- settings
 
@@ -257,6 +322,7 @@ function pages.Guide(flow)
         { "Help buttons on each step", "Why?, More, and Help me get there.", s, "tips" },
         { "On your way", "Quest monsters and items you pass before the next stop.", s, "onTheWay" },
         { "Town reminders", "Repair, sell, train, and buy what a later quest needs.", s, "checklist" },
+        { "Shopping list", "Opens at the auction house when a journey or a quick hand-in needs something from there.", s, "shopping" },
         { "Quest pins on the map", "Blue pins for all your quests. The big one is your current step.", s, "mapPins", G.MapPins.Draw },
         { "Mob dots on the map", "Red dots where the current quest's monsters spawn, and those of a quest you hover.", s, "mapDots", G.MapPins.Draw },
         { "Mob dots on the minimap", "The same around you. They mark spawn points, not whether one is alive.", s, "miniDots", G.MapPins.Draw },

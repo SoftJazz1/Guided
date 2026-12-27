@@ -417,6 +417,30 @@ function Data.ShopItems(id)
     return out
 end
 
+-- The items a quest wants: { id, name, seller (a shop this player may use), made (nobody drops it and no shop has it) }.
+-- only: having them is all it takes, so with full bags the quest can be handed in where it is picked up.
+local wants = {}
+function Data.Wants(id)
+    if wants[id] then return wants[id] end
+    local out = { items = {}, only = true }
+    if not (DB and DB.Quest.Exists(id)) then return out end
+    local goals = DB.Quest.objectives(id) or {}
+    for kind, list in pairs(goals) do if kind ~= 3 and type(list) == "table" and #list > 0 then out.only = false end end
+    if DB.Quest.triggerEnd(id) then out.only = false end
+    local given = DB.Quest.sourceItemId(id)
+    for _, entry in ipairs(goals[3] or {}) do
+        local item = entry[1]
+        if item == given then out.only = false else
+            local seller
+            for _, one in ipairs(DB.Item.vendors(item) or {}) do if isFriend(one) then seller = DB.Npc.name(one) break end end
+            out.items[#out.items + 1] = { id = item, name = DB.Item.name(item) or "?", seller = seller,
+                made = not seller and #(DB.Item.npcDrops(item) or {}) == 0 and #(DB.Item.objectDrops(item) or {}) == 0 }
+        end
+    end
+    wants[id] = out
+    return out
+end
+
 function Data.ItemSource(item) return itemTarget(item, State.map) end
 
 -- Everything a quest asks for, with places. Results are cached per quest and zone.

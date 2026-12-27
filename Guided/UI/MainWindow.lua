@@ -313,6 +313,11 @@ function views.step(flow)
         end
         flow:Close()
     end
+    local buy = not reviewing and G.Shop.Here() and G.Safe("shopping", G.Shop.Missing) or 0
+    if buy > 0 then
+        flow:Gap(10)
+        flow:Buttons({ { text = ("Shopping list (%d)"):format(buy), icon = "bag", tip = "Things from the auction house for your journey and quick hand-ins.", action = function() G.Panels.Shopping() end } })
+    end
     if Help.OfferShorter() and not reviewing then
         flow:Gap(10)
         flow:Open({ pad = 12, padY = 10 })
