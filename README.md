@@ -57,9 +57,10 @@ GuidedAI is only in the **`with-AI`** zip. The normal Guided zip has none of it:
 
 | What it does | What it never does |
 |---|---|
-| Draws your message as colored squares in the top-left corner of the game, and reads only that corner | Press keys, move the mouse or play for you |
+| Draws your message as tiny, almost black dots in the top-left corner of the game, and reads only that corner | Press keys, move the mouse or play for you |
 | Sends your question, level, race, class, place, quest log and progress to your own Claude or GPT | Send your character's name |
 | Saves the answer in small `GuidedAI_` addon folders for the game to load | Read or change the game's memory or connection |
+| When you press **Update**, downloads the newest version from this page, checks it and installs it in `AddOns\Guided` | Look for updates or install anything on its own |
 | Lets the AI search the web and use Guided's quest facts | Let the AI run programs, change files, open your other files or use your connected accounts |
 
 **Setup**
@@ -69,7 +70,7 @@ GuidedAI is only in the **`with-AI`** zip. The normal Guided zip has none of it:
    - **GPT:** the [Codex](https://openai.com/codex) app or command-line tool, with your ChatGPT account.
 
    Questions count toward that plan's normal limits.
-2. Open `Interface\AddOns\Guided\GuidedAI` and double-click **Start GuidedAI**. Its window shows what's connected; minimize it while you play. It can also start with Windows, if you switch that on.
+2. Open `Interface\AddOns\Guided\GuidedAI` and double-click **Start GuidedAI**. Its window shows what's connected; minimize it while you play. It can also start with Windows, if you switch that on. Its **Update** button gets the newest version of both Guided and GuidedAI from this page.
 3. Quit the game completely and start it again. Play in windowed or borderless mode.
 4. In Guided's Settings, AI, you can pick who answers. With only one installed, that one does.
 

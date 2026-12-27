@@ -33,6 +33,7 @@ function Debug.Report()
             add("  %d %s: %s%s", quest.id, quest.name, why, need and " (" .. need .. ")" or "")
         end
     end
+    if G.db.layerCheck then add("Layer request: %s", G.db.layerCheck) end
     local missing = {}
     for name in pairs(G.missing) do missing[#missing + 1] = name end
     add("Unsupported here: %s", #missing > 0 and table.concat(missing, ", ") or "none")

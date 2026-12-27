@@ -716,6 +716,12 @@ function Main.Draw()
             { text = "I'm Lost", icon = "help", kind = "help", action = function() Main.tip, Engine.reviewing = nil, nil go("lost")() end },
             { text = "Next", icon = "chevron_right", kind = "quiet", off = not reviewing and not quest, tip = reviewing and "Go forward" or "Skip to something else for now", action = Main.TrySkip },
         })
+        if G.settings.layerSwap and G.char.setup then
+            local words, text, tone = G.Layers.View()
+            foot:Gap(8)
+            foot:Buttons({ { text = words, tip = "Asks for an invite from another layer, then leaves the group by itself", action = G.Layers.Click } })
+            if text then foot:Gap(7) foot:Text({ text = text, size = Style.size.small, color = tone, align = "CENTER" }) end
+        end
     elseif view == "lost" or view == "choices" or view == "pick" then
         foot:Buttons({ { text = "Back to my step", icon = "chevron_left", kind = view == "lost" and "help" or "normal", action = go("step") } })
     end

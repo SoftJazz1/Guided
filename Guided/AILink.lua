@@ -1,5 +1,5 @@
 -- How GuidedAI reaches the helper program on the player's PC. The game gives addons no other way out, so:
---   out: the message is drawn as tiny colored squares in the top-left corner, which the helper reads from the screen
+--   out: the message is drawn as dots of one pixel, almost black, in the top-left corner, which the helper reads from the screen
 --   in:  the helper writes the answer into small spare addons (GuidedAI_S01 and on), and one of them is loaded
 -- A silent sound file tells when there is something to load. Only text goes either way.
 -- Adapted from "WoW AI" by chelinho139 (MIT license, see GuidedAI/THIRD-PARTY-LICENSE.txt).
@@ -8,7 +8,10 @@ local Link = {}
 G.AILink = Link
 
 local SLOTS, SIGNALS = 60, 300
-local CELL, ROW, ROWS, MOST = 4, 200, 48, 3200 -- the helper has the same numbers
+local MOST = 3200
+-- Size of a dot in pixels, dots in a row, and how bright they are. The helper has the same numbers. The large ones are only
+-- drawn when the helper doesn't react to the small ones, for example because the picture is sharpened or stretched.
+local SMALL, LARGE, WAIT = { cell = 1, row = 800, on = 0.2 }, { cell = 4, row = 200, on = 1 }, 3
 local BASE = "Interface\\AddOns\\GuidedAI_Data\\"
 local GIVE_UP, TOO_LONG = 12, 200 -- seconds without a sign of the helper, and for a whole answer
 local LOOKS = { 1.5, 4, 8, 14, 22, 32, 45, 60, 80, 100, 130, 160, 190 } -- when to look without signals
@@ -40,7 +43,9 @@ function Link.Encode(id, text)
 end
 
 local strip, squares = nil, {}
-local function show(id, text)
+local size, needLarge = SMALL, false
+local function show(id, text, how)
+    size = how
     if not strip then
         strip = CreateFrame("Frame", nil, UIParent)
         strip:SetFrameStrata("TOOLTIP")
@@ -49,25 +54,30 @@ local function show(id, text)
         strip:SetIgnoreParentScale(true)
         strip:SetScale(768 / select(2, GetPhysicalScreenSize()))
         strip:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
-        strip:SetSize(ROW * CELL, ROWS * CELL)
     end
     local cells = Link.Encode(id, text)
-    local total = math.ceil(#cells / ROW) * ROW
+    local total = #cells
+    strip:SetSize(how.row * how.cell, math.ceil(total / how.row) * how.cell)
     for i = 1, math.max(total, #squares) do
         local t = squares[i]
         if not t then
             t = strip:CreateTexture(nil, "OVERLAY")
-            t:SetSize(CELL, CELL)
-            t:SetPoint("TOPLEFT", strip, "TOPLEFT", (i - 1) % ROW * CELL, -math.floor((i - 1) / ROW) * CELL)
             squares[i] = t
         end
+        if t.how ~= how then
+            t.how = how
+            t:SetSize(how.cell, how.cell)
+            t:ClearAllPoints()
+            t:SetPoint("TOPLEFT", strip, "TOPLEFT", (i - 1) % how.row * how.cell, -math.floor((i - 1) / how.row) * how.cell)
+        end
         local v = cells[i] or 0
-        t:SetColorTexture(math.floor(v / 4) % 2, math.floor(v / 2) % 2, v % 2, 1)
+        t:SetColorTexture(math.floor(v / 4) % 2 * how.on, math.floor(v / 2) % 2 * how.on, v % 2 * how.on, 1)
         t:SetShown(i <= total)
     end
     strip:Show()
 end
 local function hide() if strip then strip:Hide() end end
+function Link.Drawn() return strip and strip:IsShown() and size.cell or nil end
 
 ------------------------------------------------------------------------------------- the signals
 
@@ -118,7 +128,11 @@ local function finish(result, text, agent)
 end
 local function heard()
     seen = true
-    if not pending.heard then pending.heard = true hide() end
+    if not pending.heard then
+        pending.heard = true
+        if size == LARGE then needLarge = true end -- the small ones can't be read here, so don't wait for them again
+        hide()
+    end
 end
 local function read()
     local box, why = look()
@@ -150,6 +164,7 @@ local function tick()
     if job.heard and not job.told and not job.quick and signal("sig", job.id) then job.told, job.due = true, true end
     if job.due then job.due = nil read() end
     if pending ~= job then return end
+    if not job.heard and size == SMALL and age > WAIT then show(job.id, job.message, LARGE) end
     if not job.heard and age > GIVE_UP then return finish("offline") end
     if age > TOO_LONG then return finish("late") end
     C_Timer.After(0.25, tick)
@@ -169,8 +184,8 @@ function Link.Send(kind, facts, text, done)
     local message = table.concat({ own.token, own.last, kind, own.use, clean(facts), clean(text) }, "\31")
     if #message > MOST then return false end
     local running = pending ~= nil
-    pending = { id = own.last, kind = kind, quick = kind == "hello" or kind == "check", since = GetTime(), looks = 0, done = done }
-    show(own.last, message)
+    pending = { id = own.last, kind = kind, quick = kind == "hello" or kind == "check", since = GetTime(), looks = 0, done = done, message = message }
+    show(own.last, message, needLarge and LARGE or SMALL)
     if not running then C_Timer.After(0.25, tick) end
     return true
 end

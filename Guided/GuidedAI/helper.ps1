@@ -5,6 +5,7 @@
 #   - it looks at that corner only, and only while the game window is the one showing there
 #   - it presses no keys, moves no mouse, and doesn't touch the game's memory, files or connection
 #   - it writes only to Interface\AddOns\GuidedAI_* and %LOCALAPPDATA%\GuidedAI (and a desktop shortcut, plus one in your Startup folder if you switch on Start with Windows)
+#   - only when you press Update, it gets the newest Guided from its GitHub page and writes it to Interface\AddOns\Guided (see update.ps1)
 #   - the AI runs locked: it can search the web and use the quest facts, and nothing else (see $Lock and $GptOff)
 # Adapted from "WoW AI" by chelinho139 (MIT license, see THIRD-PARTY-LICENSE.txt).
 param(
@@ -16,10 +17,13 @@ param(
     [string]$Game = '',    # tests: pretend this game is running
     [int]$Seconds = 0,     # tests: stop after this long
     [string]$Startup = [Environment]::GetFolderPath('Startup'),
+    [string]$Feed = 'https://api.github.com/repos/SoftJazz1/Guided/releases/latest', # where Update looks
+    [switch]$Update,       # tests: press Update once ready
     [switch]$NoShortcut,
     [switch]$Quiet         # start minimized
 )
 $ErrorActionPreference = 'Stop'
+$Given = $PSBoundParameters
 $Slots, $Signals, $Wait = 60, 300, 180
 $Tools = 'WebSearch,Read,Grep,Glob'
 # --restricted: no commands, no settings, plugins or hooks of yours, and files only from the facts folder.
@@ -37,7 +41,9 @@ Add-Type -AssemblyName System.Drawing
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System; using System.Drawing; using System.Drawing.Imaging; using System.Runtime.InteropServices; using System.Text;
 public class GuidedStrip {
-    const int Cell = 4, Row = 200, Rows = 48;
+    // Guided draws dots of one pixel, almost black. When those can't be read it draws large bright ones.
+    class Size { public int Cell, Row, Rows; }
+    static readonly Size[] Sizes = { new Size { Cell = 1, Row = 800, Rows = 11 }, new Size { Cell = 4, Row = 200, Rows = 48 } };
     [StructLayout(LayoutKind.Sequential)] public struct P { public int X, Y; }
     [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref P p);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
@@ -58,24 +64,33 @@ public class GuidedStrip {
         P p; p.X = 0; p.Y = 0;
         if (!ClientToScreen(game, ref p) || !Shows(game, p.X + 2, p.Y + 2)) return null;
         try {
-            using (var b = Grab(p.X, p.Y, 6 * Cell, Cell)) if (!Marked(b)) return null;
-            int w = Row * Cell, h = Rows * Cell;
-            if (!Shows(game, p.X + w - 2, p.Y + 2) || !Shows(game, p.X + 2, p.Y + h - 2) || !Shows(game, p.X + w - 2, p.Y + h - 2)) return null;
-            using (var b = Grab(p.X, p.Y, w, h)) return Decode(b);
-        } catch (System.ComponentModel.Win32Exception) { return null; }
+            foreach (var z in Sizes) {
+                using (var b = Grab(p.X, p.Y, 6 * z.Cell, z.Cell)) if (Level(b, z) == 0) continue;
+                int w = z.Row * z.Cell, h = z.Rows * z.Cell;
+                if (!Shows(game, p.X + w - 2, p.Y + 2) || !Shows(game, p.X + 2, p.Y + h - 2) || !Shows(game, p.X + w - 2, p.Y + h - 2)) continue;
+                using (var b = Grab(p.X, p.Y, w, h)) { var m = Decode(b, z); if (m != null) return m; }
+            }
+        } catch (System.ComponentModel.Win32Exception) { }
+        return null;
     }
-    public static GuidedStrip FromFile(string file) { using (var b = new Bitmap(file)) return Decode(b); }
-    static int Value(Color c) { return (c.R >= 128 ? 4 : 0) + (c.G >= 128 ? 2 : 0) + (c.B >= 128 ? 1 : 0); }
-    static bool Marked(Bitmap b) {
-        int all = 0;
-        for (int i = 0; i < 6; i++) all = all * 8 + Value(b.GetPixel(i * Cell + Cell / 2, Cell / 2));
-        return all >> 2 == 0xC71B;
+    public static GuidedStrip FromFile(string file) { using (var b = new Bitmap(file)) foreach (var z in Sizes) { var m = Decode(b, z); if (m != null) return m; } return null; }
+    static int Value(Color c, int level) { return (c.R >= level ? 4 : 0) + (c.G >= level ? 2 : 0) + (c.B >= level ? 1 : 0); }
+    static Color At(Bitmap b, Size z, int i) { return b.GetPixel(i % z.Row * z.Cell + z.Cell / 2, i / z.Row * z.Cell + z.Cell / 2); }
+    // The first dots are always the same. How bright they are tells on from off; 0 means there is no message.
+    static int Level(Bitmap b, Size z) {
+        int most = 0, all = 0;
+        for (int i = 0; i < 6; i++) { var c = At(b, z, i); most = Math.Max(most, Math.Max(c.R, Math.Max(c.G, c.B))); }
+        if (most < 16) return 0;
+        int level = most / 2 + 1;
+        for (int i = 0; i < 6; i++) all = all * 8 + Value(At(b, z, i), level);
+        return all >> 2 == 0xC71B ? level : 0;
     }
-    static GuidedStrip Decode(Bitmap b) {
-        if (b.Width < Row * Cell || b.Height < Rows * Cell || !Marked(b)) return null;
-        var bytes = new byte[Row * Rows * 3 / 8]; int n = 0, held = 0, bits = 0, need = 6;
-        for (int i = 0; i < Row * Rows && n < need; i++) {
-            held = held * 8 + Value(b.GetPixel(i % Row * Cell + Cell / 2, i / Row * Cell + Cell / 2)); bits += 3;
+    static GuidedStrip Decode(Bitmap b, Size z) {
+        if (b.Width < z.Row * z.Cell || b.Height < z.Rows * z.Cell) return null;
+        int level = Level(b, z); if (level == 0) return null;
+        var bytes = new byte[z.Row * z.Rows * 3 / 8]; int n = 0, held = 0, bits = 0, need = 6;
+        for (int i = 0; i < z.Row * z.Rows && n < need; i++) {
+            held = held * 8 + Value(At(b, z, i), level); bits += 3;
             if (bits < 8) continue;
             bits -= 8; bytes[n++] = (byte)(held >> bits); held &= (1 << bits) - 1;
             if (n == 6) { need = 8 + bytes[4] * 256 + bytes[5]; if (need > bytes.Length) return null; }
@@ -129,6 +144,7 @@ $Utf8 = New-Object Text.UTF8Encoding $false
 $Box = Join-Path $AddOns 'GuidedAI_Data'
 $FactsDir = Join-Path $Data 'facts'
 $StateFile = Join-Path $Data 'state.json'
+$UpdatedFile = Join-Path $Data 'updated.txt'
 $ClientDir = Split-Path (Split-Path $AddOns)
 
 $ui = $null
@@ -474,6 +490,34 @@ function Step {
         CheckJob
     } catch { Say "Something went wrong: $($_.Exception.Message)" Yellow }
 }
+# ---- the Update button. It works beside the window, so nothing freezes meanwhile.
+$script:updating = $null
+function Start-Update {
+    if ($script:updating) { return }
+    if ($script:job) { $ui.UpdateNote.Text = 'Wait for the answer first.'; return }
+    $step = [hashtable]::Synchronized(@{ text = 'Looking' })
+    $shell = [PowerShell]::Create()
+    [void]$shell.AddScript([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'update.ps1'))).AddParameters(@{ AddOns = $AddOns; Data = $Data; Feed = $Feed; Step = $step })
+    $ui.Update.IsEnabled = $false; $ui.Update.Opacity = 0.5
+    $script:updating = @{ shell = $shell; step = $step; run = $shell.BeginInvoke() }
+}
+function CheckUpdate {
+    $u = $script:updating
+    if (-not $u) { return }
+    if (-not $u.run.IsCompleted) { $ui.UpdateNote.Text = $u.step.text + '...'; return }
+    $script:updating = $null
+    try { $r = @($u.shell.EndInvoke($u.run))[-1] } catch { $r = $null } finally { $u.shell.Dispose() }
+    if (-not $r) { $r = @{ ok = $false; text = "The update didn't work. Nothing was reported back." } }
+    $ui.Update.IsEnabled = $true; $ui.Update.Opacity = 1
+    $ui.UpdateNote.Text = $r.text
+    Say $r.text $(if ($r.ok) { 'Green' } else { 'Yellow' })
+    if (-not $r.restart) { return }
+    # The new GuidedAI says this one last thing, and takes over from this one.
+    $then = if (-not $script:running) { '' } elseif ($r.fresh) { ' Close WoW and start it again to finish.' } else { ' Type /reload in the game to finish.' }
+    Save $UpdatedFile ($r.text + $then)
+    $more = foreach ($k in $Given.Keys) { if ($k -in 'Quiet', 'Seconds', 'Update') { continue }; if ($Given[$k] -is [switch]) { "-$k" } else { "-$k `"$($Given[$k])`"" } }
+    Start-Process (Join-Path $env:SystemRoot 'System32\conhost.exe') ('powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $PSScriptRoot 'helper.ps1') + '" ' + ($more -join ' ')) -WorkingDirectory $PSScriptRoot -WindowStyle Minimized
+}
 function Done { $leave.WaitOne(0) -or ($Seconds -and ((Get-Date) - $script:began).TotalSeconds -ge $Seconds) } # opened again, or a test is over
 function Show-State {
     if ($script:job) { Set-GuidedStatus $ui 'accent' "$($Names[$script:job.agent]) is thinking" 'The answer shows up in the game.' $have }
@@ -490,16 +534,19 @@ try {
             startup = { param($yes) Set-GuidedStartup $Startup $yes; $state.asked = $true; SaveState }
             tray = { param($yes) $state.tray = $yes; SaveState }
             asked = { $state.asked = $true; SaveState }
+            update = { Start-Update }
         } (Test-GuidedStartup $Startup) ([bool]$state.tray) (-not $state.asked)
         Set-GuidedStatus $ui 'muted' 'Starting' 'One moment.' @{}
+        if ([IO.File]::ReadAllText((Join-Path $AddOns 'Guided\Guided.toc')) -match '(?m)^## Version: (\S+)') { $ui.Version.Text = "Guided $($Matches[1])" }
+        if (Test-Path $UpdatedFile) { $told = [IO.File]::ReadAllText($UpdatedFile); Remove-Item -LiteralPath $UpdatedFile -Force; $ui.UpdateNote.Text = $told; Say $told Green }
         $timer = New-Object Windows.Threading.DispatcherTimer
         $timer.Interval = [TimeSpan]::FromMilliseconds(250)
         $prepared = $false
         $timer.Add_Tick({
             try {
-                if (-not $script:prepared) { $script:prepared = $true; Prepare }
+                if (-not $script:prepared) { $script:prepared = $true; Prepare; if ($Update) { Start-Update } }
                 if (Done) { $timer.Stop(); $ui.window.Close(); return }
-                Step; Show-State
+                Step; Show-State; CheckUpdate
             } catch { Say "Something went wrong: $($_.Exception.Message)" Yellow }
         })
         if ($Quiet -and $state.tray) { Hide-GuidedWindow $ui }

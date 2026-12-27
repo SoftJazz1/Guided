@@ -2,7 +2,7 @@
 ## Title: |cff69a7ffGuided|r
 ## Notes: Friendly, step-by-step leveling help. It always tells you what to do next and how to get there.
 ## Author: Guided
-## Version: 1.4.0
+## Version: 1.5.0
 ## Category: Quests
 ## IconTexture: Interface\AddOns\Guided\Media\logo.tga
 ## OptionalDeps: QuestieDB, Questie, TomTom
@@ -34,6 +34,7 @@ Guides\Horde_1_20.lua
 Guides\Horde_20_60.lua
 HuntStats.lua
 Update.lua
+Layers.lua
 StepText.lua
 GuideEngine.lua
 OnTheWay.lua

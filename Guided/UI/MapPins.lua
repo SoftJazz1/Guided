@@ -106,6 +106,7 @@ end
 local function hover(spots)
     if Pins.hover == spots then return end
     Pins.hover = spots
+    if holder then holder.dirty = true end
     if WorldMapFrame.EnumeratePinsByTemplate then
         for layer in WorldMapFrame:EnumeratePinsByTemplate("QuestBlobPinTemplate") do layer:Refresh() end
     end
@@ -206,6 +207,109 @@ local function layout(map, canvas, scale)
     Pins.shown = #used
 end
 
+------------------------------------------------------------------------- red dots where monsters spawn
+
+local DOT, MINI = 5, 4 -- on screen
+local function paint(parent, list, i, size, point, x, y)
+    local dot = list[i]
+    if not dot then
+        dot = { parent:CreateTexture(nil, "ARTWORK"), parent:CreateTexture(nil, "OVERLAY") }
+        for _, part in ipairs(dot) do part:SetTexture(Style.media .. "circle.tga") end
+        dot[1]:SetVertexColor(0, 0, 0, 0.75)
+        dot[2]:SetVertexColor(1, 0.23, 0.2, 1)
+        list[i] = dot
+    end
+    for n, part in ipairs(dot) do
+        part:SetSize(size * (n == 1 and 1.4 or 1), size * (n == 1 and 1.4 or 1))
+        part:ClearAllPoints()
+        part:SetPoint("CENTER", parent, point, x, y)
+        part:Show()
+    end
+end
+local function rest(list, from) for i = from, #list do list[i][1]:Hide() list[i][2]:Hide() end end
+
+-- The quest whose area is showing: the current one, or else the one the game tracks.
+local function shownQuest()
+    local step = Engine.step
+    if step and step.quest and Tracker.log[step.quest] then return step.quest end
+    local id = API.Call("C_SuperTrack.GetSuperTrackedQuestID")
+    return id and Tracker.log[id] and id or nil
+end
+local function dotsOn(setting) return G.settings[setting] and G.char and G.char.setup and not G.char.paused end
+
+Pins.dots, Pins.mini = {}, {}
+local function mapDots(map, canvas, scale)
+    local count, quests, done = 0, {}, {}
+    if dotsOn("mapDots") and map and scale > 0 then
+        quests[1] = shownQuest()
+        for _, spot in ipairs(Pins.hover or {}) do quests[#quests + 1] = spot.quest end
+        local width, height = canvas:GetWidth(), canvas:GetHeight()
+        holder.dots:SetScale(1 / scale) -- the map grows when zoomed in; the dots don't
+        for _, id in ipairs(quests) do
+            for _, spot in ipairs(not done[id] and Data.PreySpots(id, map) or {}) do
+                count = count + 1
+                paint(holder.dots, Pins.dots, count, DOT, "TOPLEFT", spot[1] / 100 * width * scale, -spot[2] / 100 * height * scale)
+            end
+            done[id] = true
+        end
+    end
+    rest(Pins.dots, count + 1)
+    Pins.dotCount = count
+end
+
+-- The minimap: the player is in the middle, and the game says how many yards it shows.
+local ring
+local function miniSpots()
+    ring.spots, ring.map = {}, G.State.map
+    local id = dotsOn("miniDots") and not G.State.inDungeon and shownQuest()
+    if not (id and ring.map) then return end
+    -- Zones are drawn straight, so three corners turn map numbers into yards.
+    local land, n0, w0 = API.World(ring.map, 0, 0)
+    local _, n1, w1 = API.World(ring.map, 0, 100)
+    local _, n2, w2 = API.World(ring.map, 100, 0)
+    if not (land and n1 and n2) then return end
+    local function yards(x, y) return n0 + (n1 - n0) * y / 100 + (n2 - n0) * x / 100, w0 + (w1 - w0) * y / 100 + (w2 - w0) * x / 100 end
+    ring.yards = yards
+    for _, spot in ipairs(Data.PreySpots(id, ring.map)) do ring.spots[#ring.spots + 1] = { yards(spot[1], spot[2]) } end
+end
+local function miniDots()
+    if ring.stale or ring.map ~= G.State.map then ring.stale = nil miniSpots() end
+    local count = 0
+    local x, y = nil, nil
+    if #ring.spots > 0 then x, y = API.PlayerPosition(ring.map) end
+    local radius = x and API.Call("C_Minimap.GetViewRadius")
+    local turned = radius and API.Call("C_CVar.GetCVar", "rotateMinimap") == "1"
+    local facing = turned and API.Call("GetPlayerFacing")
+    if radius and radius > 0 and (facing or not turned) then
+        local north, west = ring.yards(x, y)
+        local scale = Minimap:GetWidth() / 2 / radius
+        local sin, cos = math.sin(facing or 0), math.cos(facing or 0)
+        for _, spot in ipairs(ring.spots) do
+            local n, w = spot[1] - north, spot[2] - west
+            if n * n + w * w < (radius * 0.92) ^ 2 then
+                count = count + 1
+                paint(ring, Pins.mini, count, MINI, "CENTER", (n * sin - w * cos) * scale, (n * cos + w * sin) * scale)
+            end
+        end
+    end
+    rest(Pins.mini, count + 1)
+    Pins.miniCount = count
+end
+local function attachRing()
+    if ring or not Minimap then return end
+    ring = CreateFrame("Frame", nil, Minimap)
+    ring:SetPoint("CENTER", Minimap, "CENTER")
+    ring:SetSize(1, 1)
+    ring:SetFrameLevel(Minimap:GetFrameLevel() + 2) -- under the buttons around the minimap
+    ring.spots, ring.stale, ring.wait = {}, true, 0
+    ring:SetScript("OnUpdate", function(self, passed)
+        self.wait = self.wait + passed
+        if self.wait < 0.05 then return end
+        self.wait = 0
+        G.Safe("minimap dots", miniDots)
+    end)
+end
+
 local function hideAll()
     for _, pin in ipairs(Pins.list) do pin:Hide() end
     Pins.shown = 0
@@ -220,6 +324,7 @@ local function watch(self)
     if self.dirty and Pins.On() then G.Safe("map pins", gather) end
     self.dirty, self.map, self.scale, self.width = false, map, scale, width
     if Pins.On() and map and scale > 0 then G.Safe("map pins", layout, map, canvas, scale) else hideAll() end
+    G.Safe("map dots", mapDots, map, canvas, scale)
 end
 
 local function attach()
@@ -233,6 +338,10 @@ local function attach()
     -- As high as the game's own waypoint, so its quest areas don't cover them.
     local ok, level = pcall(function() return WorldMapFrame:GetPinFrameLevelsManager():GetValidFrameLevel("PIN_FRAME_LEVEL_WAYPOINT_LOCATION") end)
     holder.level = ok and level or canvas:GetFrameLevel() + 3000
+    holder.dots = CreateFrame("Frame", nil, holder)
+    holder.dots:SetPoint("TOPLEFT", canvas, "TOPLEFT")
+    holder.dots:SetSize(1, 1)
+    holder.dots:SetFrameLevel(math.max(1, holder.level - 1)) -- over the shaded area, under the pins
     holder:SetScript("OnUpdate", watch)
     holder:SetScript("OnShow", function(self) self.dirty = true end)
 end
@@ -240,6 +349,8 @@ end
 -- Something changed: the map draws again on its next frame, or when it is next opened.
 function Pins.Draw()
     attach()
+    attachRing()
     if holder then holder.dirty = true end
+    if ring then ring.stale = true end
     G.Safe("tracked quest", Pins.Track)
 end

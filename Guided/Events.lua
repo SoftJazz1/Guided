@@ -29,6 +29,7 @@ function on.PLAYER_LOGIN()
     G.Tags.Near()
     C_Timer.After(5, function() G.Safe("sparkles", G.Tags.KeepSparkle) G.Tags.Settle() end) -- the game may load its settings late
     G.Safe("version", G.Update.Start)
+    G.Safe("layers", G.Layers.Start)
     if G.AIChat then G.Safe("GuidedAI", G.AILink.Start) G.Safe("GuidedAI", G.AIChat.Create) end -- not in the plain version
     G.Safe("settings page", G.Panels.RegisterWithGame)
     G.Start()

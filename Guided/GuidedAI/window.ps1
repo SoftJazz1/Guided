@@ -39,7 +39,7 @@ function GuidedBrush($name) { [Windows.Media.BrushConverter]::new().ConvertFromS
 function New-GuidedWindow($on, [bool]$startup, [bool]$tray, [bool]$ask) {
     [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-  Title="GuidedAI" Width="400" Height="560" WindowStyle="None" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" Background="#111318"
+  Title="GuidedAI" Width="400" Height="612" WindowStyle="None" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" Background="#111318"
   Foreground="#F1F3F7" FontSize="13" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
  <WindowChrome.WindowChrome><WindowChrome CaptionHeight="52" CornerRadius="0" GlassFrameThickness="0,0,0,1" ResizeBorderThickness="0" UseAeroCaptionButtons="False"/></WindowChrome.WindowChrome>
  <Window.Resources>
@@ -105,6 +105,8 @@ function New-GuidedWindow($on, [bool]$startup, [bool]$tray, [bool]$ask) {
    <Border Grid.Row="3" Style="{StaticResource Card}"><StackPanel>
     <CheckBox x:Name="Startup"><StackPanel><TextBlock Text="Start with Windows"/><TextBlock Style="{StaticResource Small}" Text="Opens minimized and waits for WoW."/></StackPanel></CheckBox>
     <CheckBox x:Name="Tray" Margin="0,11,0,0"><StackPanel><TextBlock Text="Minimize to the tray"/><TextBlock Style="{StaticResource Small}" Text="Click the gnome by the clock to reopen it."/></StackPanel></CheckBox>
+    <Border Height="1" Background="#303641" Margin="0,11,0,10"/>
+    <DockPanel><Button x:Name="Update" DockPanel.Dock="Right" Content="Update" Margin="12,0,0,0" VerticalAlignment="Center"/><StackPanel VerticalAlignment="Center"><TextBlock x:Name="Version" Text="Guided"/><TextBlock x:Name="UpdateNote" Style="{StaticResource Small}" Text="Updates the addon and this app."/></StackPanel></DockPanel>
    </StackPanel></Border>
   </Grid>
  </DockPanel></Border>
@@ -112,7 +114,7 @@ function New-GuidedWindow($on, [bool]$startup, [bool]$tray, [bool]$ask) {
 '@
     $w = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $xaml))
     $ui = @{ window = $w; on = $on; busy = $false; spot = $null }
-    foreach ($n in 'Gnome', 'Min', 'Quit', 'Dot', 'Status', 'Note', 'Claude', 'Gpt', 'Question', 'Yes', 'No', 'Scroll', 'Log', 'Startup', 'Tray') { $ui[$n] = $w.FindName($n) }
+    foreach ($n in 'Gnome', 'Min', 'Quit', 'Dot', 'Status', 'Note', 'Claude', 'Gpt', 'Question', 'Yes', 'No', 'Scroll', 'Log', 'Startup', 'Tray', 'Update', 'Version', 'UpdateNote') { $ui[$n] = $w.FindName($n) }
     $fonts = Join-Path (Split-Path $PSScriptRoot) 'Media\Fonts'
     if (Test-Path $fonts) { $w.FontFamily = New-Object Windows.Media.FontFamily ([Uri]($fonts + '\')), './#Inter, Segoe UI' }
     $ico = Join-Path $PSScriptRoot 'GuidedAI.ico'
@@ -122,10 +124,11 @@ function New-GuidedWindow($on, [bool]$startup, [bool]$tray, [bool]$ask) {
     $ui.Startup.IsChecked = $startup; $ui.Tray.IsChecked = $tray
     $ui.Question.Visibility = if ($ask -and -not $startup) { 'Visible' } else { 'Collapsed' }
     # Every handler finds the window's parts through Tag, so nothing hangs on names elsewhere.
-    foreach ($n in 'Min', 'Quit', 'Yes', 'No', 'Startup', 'Tray') { $ui[$n].Tag = $ui }
+    foreach ($n in 'Min', 'Quit', 'Yes', 'No', 'Startup', 'Tray', 'Update') { $ui[$n].Tag = $ui }
     $w.Tag = $ui
     $ui.Min.Add_Click({ $this.Tag.window.WindowState = 'Minimized' })
     $ui.Quit.Add_Click({ $this.Tag.window.Close() })
+    $ui.Update.Add_Click({ & $this.Tag.on.update })
     $ui.Yes.Add_Click({ $this.Tag.Startup.IsChecked = $true; $this.Tag.Question.Visibility = 'Collapsed'; & $this.Tag.on.asked })
     $ui.No.Add_Click({ $this.Tag.Question.Visibility = 'Collapsed'; & $this.Tag.on.asked })
     $changed = {

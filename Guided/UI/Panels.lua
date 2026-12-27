@@ -258,6 +258,8 @@ function pages.Guide(flow)
         { "On your way", "Quest monsters and items you pass before the next stop.", s, "onTheWay" },
         { "Town reminders", "Repair, sell, train, and buy what a later quest needs.", s, "checklist" },
         { "Quest pins on the map", "Blue pins for all your quests. The big one is your current step.", s, "mapPins", G.MapPins.Draw },
+        { "Mob dots on the map", "Red dots where the current quest's monsters spawn, and those of a quest you hover.", s, "mapDots", G.MapPins.Draw },
+        { "Mob dots on the minimap", "The same around you. They mark spawn points, not whether one is alive.", s, "miniDots", G.MapPins.Draw },
         { "Game's yellow pin too", "Moves it to each step. Replaces your own.", s, "autoPin" },
         { "Update notices", "A chat message when someone in your guild or group has a newer Guided. Shares only your version number.", s, "updates" },
         { "Journey news", "A chat message when you can start an attunement or the tier 0.5 set.", s, "journeyNews" },
@@ -296,6 +298,8 @@ function pages.Windows(flow)
     local rows = {
         { "Arrow", "Points to your step. Drag it anywhere.", s, "arrow" },
         { "Target buttons", "Click a name to target it and mark it with a star.", s, "targets" },
+        { "Layer swap button", "“No mobs? Swap layers” at the bottom. One click asks in the public layer channel, joins who answers, and leaves again.", s, "layerSwap", G.Main.Draw },
+        { "Help others swap layers", "Invites Guided players from other layers who ask, while you're alone.", s, "layerHost" },
         { "Quest item buttons", "Items you need to use for a quest, one click away.", s, "questItems" },
     }
     if s.targets and C_Ping then table.insert(rows, 3, { "Ping targets too", "Also pings what you clicked, if it's alive.", s, "targetPing" }) end

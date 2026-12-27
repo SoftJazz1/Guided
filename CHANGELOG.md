@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.5.0 (beta)
+
+### Added
+- **"No mobs? Swap layers"**, a button at the bottom of Guided's window. One click asks other Guided players and the public layer chat channel for an invite, joins who answers, waits until your layer changes, and leaves the group again. Click it again to stop. You can hide it under Settings, Windows.
+- **Red dots where quest monsters spawn**, on the map and the minimap, for the quest whose area is showing and any quest you hover on the map. They mark spawn points, not whether one is alive. Two switches under Settings, Guide.
+- **Update button in GuidedAI:** one click updates the addon and the app, then reopens the app. Your settings and progress stay. It looks online only when you press it.
+- **Help others swap layers**, off by default: Guided invites Guided players from other layers who ask, while you're alone.
+
+### Changed
+- **GuidedAI's message box is almost invisible:** a thin, nearly black line in the top-left corner, for about a second, instead of bright colored squares. If it can't be read on your screen, the old squares show up as a backup. Reopen GuidedAI after updating.
+
+### Known limits
+- Layer swapping, the red dots and the smaller message box are only tested outside the game so far.
+- The game allows a limited number of layer swaps in a zone.
+
 ## 1.4.0 (beta)
 
 ### Added

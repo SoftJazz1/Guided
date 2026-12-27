@@ -357,9 +357,10 @@ end
 -- Names of what an item comes from, plus the best place to find it.
 local function itemTarget(item, preferMap)
     local name, best = DB.Item.name(item), nil
-    local sources, near, far = {}, {}, {}
+    local sources, near, far, prey = {}, {}, {}, {}
     for index, kind in ipairs({ "npc", "object" }) do
         local ids = (index == 1 and DB.Item.npcDrops(item) or DB.Item.objectDrops(item)) or {}
+        if kind == "npc" then for i = 1, math.min(#ids, 40) do if not isFriend(ids[i]) then prey[#prey + 1] = ids[i] end end end
         for i = 1, math.min(#ids, 12) do
             local place = Data.Locate(kind, ids[i], preferMap)
             if place and place.name then
@@ -389,7 +390,7 @@ local function itemTarget(item, preferMap)
             if best then return { type = "buy", name = name, from = { best.name }, place = best, npcs = { best.name } } end
         end
     end
-    return { type = best and best.kind == "object" and "gather" or "loot", name = name, from = sources, place = best, npcs = #near > 0 and near or far }
+    return { type = best and best.kind == "object" and "gather" or "loot", name = name, from = sources, place = best, npcs = #near > 0 and near or far, prey = prey }
 end
 
 -- Where somebody or something stands in one zone: a list of { x, y }, thinned out when there are very many.
@@ -433,7 +434,7 @@ function Data.Targets(id, preferMap)
     local function add(target) if target then out[#out + 1] = target end end
     for _, entry in ipairs(wanted[1] or {}) do
         local place = Data.Locate("npc", entry[1], preferMap)
-        add(place and { type = isFriend(entry[1]) and "talk" or "kill", name = place.name, text = entry[2], place = place, npcs = { place.name } })
+        add(place and { type = isFriend(entry[1]) and "talk" or "kill", name = place.name, text = entry[2], place = place, npcs = { place.name }, prey = not isFriend(entry[1]) and { entry[1] } or nil })
     end
     for _, entry in ipairs(wanted[2] or {}) do
         local place = Data.Locate("object", entry[1], preferMap)
@@ -445,7 +446,7 @@ function Data.Targets(id, preferMap)
             or Data.Locate("npc", entry[1][1], preferMap)
         local names = { place and place.name }
         for _, other in ipairs(entry[1]) do names[#names + 1] = DB.Npc.name(other) end
-        add(place and { type = "kill", name = place.name, text = entry[3], place = place, npcs = names })
+        add(place and { type = "kill", name = place.name, text = entry[3], place = place, npcs = names, prey = entry[1] })
     end
     local event = DB.Quest.triggerEnd(id)
     if event then add({ type = "visit", name = event[1], text = event[1], place = choose(event[2], preferMap) }) end
@@ -460,6 +461,28 @@ function Data.Targets(id, preferMap)
     cache[key] = out
     return out
 end
+-- Where the monsters of a quest's unfinished goals appear in one zone: { { x, y }, ... }.
+function Data.PreySpots(id, map)
+    local out, seen, used = {}, {}, {}
+    local quest = G.Tracker.log[id]
+    if Data.status ~= "ready" or not quest or quest.ready or not map then return out end
+    for index, objective in ipairs(quest.objectives or {}) do
+        local target = not objective.finished and Data.TargetFor(id, objective, index)
+        local prey = target and (target.prey or target.type == "kill" and target.place and target.place.kind == "npc" and { target.place.id })
+        for _, npc in ipairs(prey or {}) do
+            if not used[npc] then
+                used[npc] = true
+                for _, spot in ipairs(Data.Spots("npc", npc, map)) do
+                    -- Several at the same spot need one dot.
+                    local key = math.floor(spot[1] * 4) .. ":" .. math.floor(spot[2] * 4)
+                    if not seen[key] and #out < 200 then seen[key] = true out[#out + 1] = spot end
+                end
+            end
+        end
+    end
+    return out
+end
+
 -- A good place to gain experience: ordinary hostile monsters just below the player's level,
 -- in this zone, where many stand close together. Looked up a little per frame, once per zone and level.
 local hunts = {}
