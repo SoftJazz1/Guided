@@ -7,6 +7,7 @@
 --   grind           a long reputation grind, so it's never suggested
 --   tip             shown on the goal
 --   hover           shown when the mouse is on the quest in the window or on its map pin
+--   rush            a delivery against the clock, with the map it goes to: taken last, then nothing comes before it
 --   comes           only offered now and then: this line is shown on the pick-up. Next puts the quest off, and it comes
 --                   back once the player is near the place again
 local _, G = ...
@@ -39,7 +40,7 @@ G.Tasks = {
     [91696] = { { 24.0, 63.7, "the den's way out" }, tip = "Escort. Clear the way out first." },
     [91698] = { tip = "The wardens drop the key." },
     [91770] = { tip = "Use the poultice on Fraxinus." },
-    [92009] = { tip = "Timed. Ride gently, bumps drain it." },
+    [92009] = { rush = 2482, tip = "Go straight there, by flight if you can: the longer you carry the crate, the more it explodes. Ride gently." },
     [92015] = { tip = "Stand on the traps behind the crates. Don't kill the skunks." },
     [92016] = { tip = "Dive to the deepest roots in the Well." },
     [92064] = { tip = "Attack the branch above Fenwick." },

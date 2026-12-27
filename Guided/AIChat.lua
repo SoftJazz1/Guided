@@ -94,8 +94,8 @@ local NAMES = { claude = "Claude", gpt = "GPT" }
 local function shown() return frame ~= nil and frame:IsShown() end
 
 local WRONG = {
-    offline = "The helper isn't running.", late = "That took too long. Try again.", full = "GuidedAI needs a quick /reload before the next answer.",
-    off = "Turn on the “GuidedAI slot” addons in the AddOns list, then restart the game.", missing = "The helper's files are missing. Start the helper again, then restart the game.",
+    offline = "GuidedAI isn't answering. Is its window open? If it is, restart the game.", late = "That took too long. Try again.", reload = "The answer is ready, but it didn't get through. A quick reload shows it.",
+    sound = "GuidedAI needs the game's sound switched on. The volume can be zero.",
 }
 
 -- Counts the seconds while something is on its way, never otherwise.
@@ -145,6 +145,8 @@ local function answered(result, text, agent)
         end
         lines[#lines + 1] = line
         if result == "failed" then fresh = true end
+    elseif result == "reload" then
+        problem = WRONG.reload -- the question stays, and Start puts the answer under it
     else
         -- The question goes back in the box.
         problem = WRONG[result] or WRONG.late
@@ -248,7 +250,7 @@ local function body(flow)
         flow:Text({ text = problem .. (problem == WRONG.offline and " Double-click GuidedAI on your desktop, or “Start GuidedAI” in the Guided folder." or ""), size = Style.size.small, color = "warning" })
         flow:Gap(9)
         if problem == WRONG.offline then flow:Buttons({ { text = "Connect", action = function() Chat.Connect() end } }) flow:Gap(10) end
-        if problem == WRONG.full then flow:Buttons({ { text = "Reload now", action = ReloadUI } }) flow:Gap(10) end
+        if problem == WRONG.reload then flow:Buttons({ { text = "Reload now", action = ReloadUI } }) flow:Gap(10) end
     end
 end
 
@@ -411,7 +413,17 @@ function Chat.Create()
     if type(old) == "table" and old.owner == G.char.chat and type(old.lines) == "table" then
         lines, fresh = old.lines, old.fresh ~= false
         -- Asked, but the game was reloaded before the answer came.
-        if #lines > 0 and lines[#lines].me then frame.box:SetText(table.remove(lines).text) end
+        if #lines > 0 and lines[#lines].me then
+            local result, text, agent = Link.Waiting()
+            if result then
+                waiting = GetTime()
+                local function show()
+                    if Data.status == "loading" then return C_Timer.After(1, show) end
+                    answered(result, text, agent)
+                end
+                C_Timer.After(1, show)
+            else frame.box:SetText(table.remove(lines).text) end
+        end
     end
 end
 

@@ -1,24 +1,25 @@
 -- How GuidedAI reaches the helper program on the player's PC. The game gives addons no other way out, so:
 --   out: the message is drawn as dots of one pixel, almost black, in the top-left corner, which the helper reads from the screen
---   in:  the helper writes the answer into small spare addons (GuidedAI_S01 and on), and one of them is loaded
--- A silent sound file tells when there is something to load. Only text goes either way.
+--   in:  the helper switches empty sound files in Guided\GuidedAI\signals on and off; which of them "play" spells the answer
+-- The answer is also in GuidedAI\Inbox.lua, which the game reads at the next /reload. Only text goes either way.
 -- Adapted from "WoW AI" by chelinho139 (MIT license, see GuidedAI/THIRD-PARTY-LICENSE.txt).
 local _, G = ...
+local API = G.API
 local Link = {}
 G.AILink = Link
 
-local SLOTS, SIGNALS = 60, 300
+local SIGNALS = 300
 local MOST = 3200
 -- Size of a dot in pixels, dots in a row, and how bright they are. The helper has the same numbers. The large ones are only
 -- drawn when the helper doesn't react to the small ones, for example because the picture is sharpened or stretched.
 local SMALL, LARGE, WAIT = { cell = 1, row = 800, on = 0.2 }, { cell = 4, row = 200, on = 1 }, 3
-local BASE = "Interface\\AddOns\\GuidedAI_Data\\"
-local GIVE_UP, TOO_LONG = 12, 200 -- seconds without a sign of the helper, and for a whole answer
-local LOOKS = { 1.5, 4, 8, 14, 22, 32, 45, 60, 80, 100, 130, 160, 190 } -- when to look without signals
-local SAFETY = { 5, 45, 100, 180 } -- and with them, in case one is missed
+local BASE = "Interface\\AddOns\\Guided\\GuidedAI\\signals\\"
+-- An answer comes in pieces of 128 bytes, one file for each bit. The helper has the same numbers.
+local BITS, PIECE = 1024, 122
+local GIVE_UP, TOO_LONG, LOST = 12, 200, 45 -- seconds without a sign of the helper, for a whole answer, and for getting one across
 
-local armed, unusable, seen -- the helper prepared the signals; they don't work; it answered since login
-local pending, loginAt
+local seen -- it answered since login
+local pending
 
 ----------------------------------------------------------------------------------- the squares
 
@@ -81,40 +82,58 @@ function Link.Drawn() return strip and strip:IsShown() and size.cell or nil end
 
 ------------------------------------------------------------------------------------- the signals
 
--- The game plays a sound file only if it was there when the game started, and only while it is still there. The helper takes
--- the files away once the game runs and puts one back as a signal. Nothing is asked before the helper says they are ready.
+-- The game plays a sound file only if it was there when the game started, and only while it is there now. The helper takes
+-- the files away once the game runs, and from then on puts them back and takes them away again to say something.
 local function plays(file)
     local ok, will, handle = pcall(PlaySoundFile, BASE .. file .. ".wav", "Master")
     if ok and will and handle then pcall(StopSound, handle) end
     return ok and will and true or false
 end
-local function signal(kind, id) return armed ~= nil and not unusable and plays(("%s\\%03d"):format(kind, id)) end
-local function ready(box)
-    if type(box.armed) ~= "string" or box.armed == "" or box.armed == armed then return end
-    armed, unusable = box.armed, false
-    unusable = plays("ctl\\off") or not plays("ctl\\on-" .. (tonumber(box.on) or 0))
+-- Before the helper has taken them away, every file plays and none of them means anything.
+local function armed() return not plays("ctl\\off") and (plays("ctl\\on-0") or plays("ctl\\on-1")) end
+local function signal(kind, id) return plays(("%s\\%03d"):format(kind, id)) end
+-- "here" is never taken away. Without it the game started before the helper made the files.
+local installed
+function Link.Installed()
+    if not installed then installed = plays("here") end
+    return installed
 end
+function Link.Silent() return API.Call("C_CVar.GetCVar", "Sound_EnableAllSound") == "0" end
 
---------------------------------------------------------------------------------------- the slots
-
-local function slot(i) return ("GuidedAI_S%02d"):format(i) end
-function Link.Installed() return C_AddOns.DoesAddOnExist(slot(1)) end
--- Reads what the helper wrote last. Each slot can be read once until the next /reload.
-local function look()
-    for i = 1, SLOTS do
-        local name = slot(i)
-        if not C_AddOns.IsAddOnLoaded(name) then
-            GuidedAI_Inbox = nil
-            local loaded, why = C_AddOns.LoadAddOn(name)
-            local box = GuidedAI_Inbox
-            GuidedAI_Inbox = nil
-            if not loaded then return nil, why == "DISABLED" and "off" or "missing" end
-            -- Written before this login: left over from another time.
-            if type(box) ~= "table" or type(box.now) ~= "number" or box.now < loginAt then return end
-            return box
-        end
+-- Reads the files a bit at a time, so the game never stutters. One of two clock files tells which piece is there now.
+-- [number, 2 bytes] [which piece] [of how many] [122 bytes, filled up with zeros] [checksum, 2 bytes]
+local function piece(bytes)
+    local a, b = 0, 0
+    for i = 1, 126 do a = (a + bytes[i]) % 255 b = (b + a) % 255 end
+    if a ~= bytes[127] or b ~= bytes[128] or bytes[4] == 0 or bytes[3] >= bytes[4] then return end
+    local text = {}
+    for i = 1, PIECE do text[i] = string.char(bytes[4 + i]) end
+    return bytes[1] * 256 + bytes[2], bytes[3], bytes[4], table.concat(text)
+end
+local function listen(job)
+    local air = job.air
+    if not air then air = { parts = {}, count = 0 } job.air = air end
+    if not air.at then
+        local clock = plays("clk\\0") and 0 or plays("clk\\1") and 1 or nil
+        if not clock or clock == air.clock then return end
+        air.clock, air.at, air.bytes, air.held = clock, 0, {}, 0
     end
-    return nil, "full"
+    for _ = 1, (API.Call("GetFramerate") or 60) < 45 and 256 or 128 do
+        air.held = air.held * 2 + (plays(("bit\\%04d"):format(air.at)) and 1 or 0)
+        air.at = air.at + 1
+        if air.at % 8 == 0 then air.bytes[#air.bytes + 1], air.held = air.held, 0 end
+        if air.at == BITS then break end
+    end
+    if air.at < BITS then return end
+    air.at = nil
+    local id, number, total, text = piece(air.bytes)
+    if not id then air.clock = nil return end -- it changed while being read: look again
+    if id ~= job.id then return end
+    if not air.parts[number] then air.parts[number], air.count, job.told = text, air.count + 1, GetTime() end
+    if air.count < total then return end
+    local all = {}
+    for i = 0, total - 1 do all[#all + 1] = air.parts[i] or "" end
+    return (table.concat(all):gsub("%z+$", ""))
 end
 
 ---------------------------------------------------------------------------------------- sending
@@ -134,60 +153,65 @@ local function heard()
         hide()
     end
 end
-local function read()
-    local box, why = look()
-    if why then return finish(why) end
-    if not box or box.session ~= G.db.ai.token then return end
-    ready(box)
-    Link.facts = type(box.facts) == "string" and box.facts or ""
-    if type(box.have) == "table" then G.db.ai.have = { claude = box.have.claude, gpt = box.have.gpt } end
-    if box.got == pending.id then heard() end
-    if pending.quick then
-        if pending.heard then finish("done") end
-        return
-    end
-    for _, answer in ipairs(type(box.answers) == "table" and box.answers or {}) do
-        if answer.id == pending.id and type(answer.text) == "string" then return finish(answer.failed and "failed" or "done", answer.text, answer.agent) end
-    end
+-- session, Claude, GPT, which quest facts the helper has, who answered, failed or not, the answer
+local function read(message)
+    local f = {}
+    for part in (message .. "\31"):gmatch("(.-)\31") do f[#f + 1] = part end
+    if #f ~= 7 or f[1] ~= G.db.ai.token then return end
+    Link.facts = f[4]
+    G.db.ai.have = { claude = f[2], gpt = f[3] }
+    if pending.quick then return finish("done") end
+    if f[7] ~= "" then finish(f[6] == "1" and "failed" or "done", f[7], f[5]) end
 end
 
 local function tick()
     if not pending then return end
     local job, age = pending, GetTime() - pending.since
-    if not job.heard and signal("ack", job.id) then heard() end
-    if job.quick and job.heard then job.due = true end
-    local due = (unusable or not armed) and LOOKS or SAFETY
-    while (due[job.looks + 1] or 1e9) <= age do
-        job.looks = job.looks + 1
-        job.due = job.due or due == LOOKS or job.looks > 1 or not job.heard or job.quick
+    if not job.told then
+        local on = armed()
+        if on and not job.heard and signal("ack", job.id) then heard() end
+        if on and job.heard and signal("sig", job.id) then job.told = GetTime() end
     end
-    if job.heard and not job.told and not job.quick and signal("sig", job.id) then job.told, job.due = true, true end
-    if job.due then job.due = nil read() end
+    if job.told then
+        local message = listen(job)
+        if message then
+            read(message)
+            if pending == job then job.air = nil end -- not for us: listen again
+        end
+        if pending == job and GetTime() - job.told > LOST then return finish(job.quick and "offline" or "reload") end
+    end
     if pending ~= job then return end
     if not job.heard and size == SMALL and age > WAIT then show(job.id, job.message, LARGE) end
-    if not job.heard and age > GIVE_UP then return finish("offline") end
-    if age > TOO_LONG then return finish("late") end
-    C_Timer.After(0.25, tick)
+    if not job.heard and age > GIVE_UP then return finish(Link.Silent() and "sound" or "offline") end
+    if age > TOO_LONG + LOST then return finish("late") end
+    C_Timer.After(job.told and 0.01 or 0.25, tick)
 end
 
 -- kind: "hello" (are you there?), "check" (which AIs are ready now?), "new" (a new conversation) or "ask" (goes on with the last one).
--- done(result, text): done, failed, offline, late, off, missing or full.
+-- done(result, text): done, failed, offline, late, sound, or reload (the answer is there, but only a /reload brings it).
 function Link.Send(kind, facts, text, done)
     if pending and not pending.quick or not Link.Installed() then return false end
     local own = G.db.ai
-    -- A number whose signals were already used since the game started can't be used again.
+    -- A number whose signals are still there from an earlier question isn't used again.
+    local on = armed()
     for _ = 1, SIGNALS do
         own.last = own.last % SIGNALS + 1
-        if not (signal("ack", own.last) or signal("sig", own.last)) then break end
+        if not on or not (signal("ack", own.last) or signal("sig", own.last)) then break end
     end
     local clean = function(s) return (s:gsub("[%z\1-\9\11-\31]", " ")) end
     local message = table.concat({ own.token, own.last, kind, own.use, clean(facts), clean(text) }, "\31")
     if #message > MOST then return false end
     local running = pending ~= nil
-    pending = { id = own.last, kind = kind, quick = kind == "hello" or kind == "check", since = GetTime(), looks = 0, done = done, message = message }
+    pending = { id = own.last, kind = kind, quick = kind == "hello" or kind == "check", since = GetTime(), done = done, message = message }
     show(own.last, message, needLarge and LARGE or SMALL)
     if not running then C_Timer.After(0.25, tick) end
     return true
+end
+-- The answer to the last question, when it came while the game was reloading or didn't get across before it.
+function Link.Waiting()
+    local box, own = GuidedAI_Inbox, G.db.ai
+    if type(box) ~= "table" or box.session ~= own.token or box.id ~= own.last or type(box.text) ~= "string" then return end
+    return box.failed and "failed" or "done", box.text, box.agent
 end
 function Link.Busy() return pending ~= nil end
 function Link.Online() return seen end
@@ -201,8 +225,8 @@ function Link.Agent()
 end
 
 function Link.Start()
-    loginAt = time() - 1
     G.db.ai = G.db.ai or {}
+    GuidedAIFacts = nil -- the helper has the saved copy
     local own = G.db.ai
     if type(own.token) ~= "string" then own.token = ("%08x"):format(math.random(0, 0x7FFFFFFF)) end
     own.last = tonumber(own.last) or 0

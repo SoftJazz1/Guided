@@ -1,10 +1,12 @@
 # GuidedAI helper. Guided draws a question as small colored squares in the top-left corner of the game window. This script
-# reads them, asks your own Claude Code or Codex (GPT), and writes the answer into the GuidedAI_ addon folders for the game to load.
+# reads them, asks your own Claude Code or Codex (GPT), and spells the answer with empty sound files in the signals folder next to
+# this file: Guided asks the game which of them are there. The answer is also saved in Inbox.lua, for the next /reload.
 #
 # What it can and can't do:
 #   - it looks at that corner only, and only while the game window is the one showing there
 #   - it presses no keys, moves no mouse, and doesn't touch the game's memory, files or connection
-#   - it writes only to Interface\AddOns\GuidedAI_* and %LOCALAPPDATA%\GuidedAI (and a desktop shortcut, plus one in your Startup folder if you switch on Start with Windows)
+#   - it writes only to this folder and %LOCALAPPDATA%\GuidedAI (and a desktop shortcut, plus one in your Startup folder if you switch on Start with Windows)
+#   - it removes the GuidedAI_ folders that versions up to 1.6.1 made in Interface\AddOns, if nothing else is in them
 #   - only when you press Update, it gets the newest Guided from its GitHub page and writes it to Interface\AddOns\Guided (see update.ps1)
 #   - the AI runs locked: it can search the web and use the quest facts, and nothing else (see $Lock and $GptOff)
 # Adapted from "WoW AI" by chelinho139 (MIT license, see THIRD-PARTY-LICENSE.txt).
@@ -24,7 +26,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $Given = $PSBoundParameters
-$Slots, $Signals, $Wait = 60, 300, 180
+$Signals, $Wait = 300, 180
 $Tools = 'WebSearch,Read,Grep,Glob'
 # --restricted: no commands, no settings, plugins or hooks of yours, and files only from the facts folder.
 # --strict-mcp-config: none of your connected services, such as mail. dontAsk: whatever isn't listed is refused.
@@ -39,7 +41,7 @@ $GptLock = @('--ignore-user-config', '--ignore-rules', '--skip-git-repo-check', 
 
 Add-Type -AssemblyName System.Drawing
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
-using System; using System.Drawing; using System.Drawing.Imaging; using System.Runtime.InteropServices; using System.Text;
+using System; using System.IO; using System.Drawing; using System.Drawing.Imaging; using System.Runtime.InteropServices; using System.Text;
 public class GuidedStrip {
     // Guided draws dots of one pixel, almost black. When those can't be read it draws large bright ones.
     class Size { public int Cell, Row, Rows; }
@@ -137,11 +139,57 @@ public class GuidedStrip {
         return o.Append('"').ToString();
     }
 }
+// Spells a message with files that are there or not: 1024 of them, one for each bit of a piece, and a clock that says a new
+// piece is ready. Works beside the window and repeats itself, because the game may have been busy or in the background.
+public static class GuidedAir {
+    public const int Bits = 1024, Piece = 122;
+    static System.Threading.Thread worker; static volatile int turn;
+    public static void Stop() { turn++; var w = worker; worker = null; if (w != null) w.Join(3000); }
+    static void Put(string file, bool there) {
+        for (int i = 0; i < 6; i++) {
+            try { if (there) File.WriteAllBytes(file, new byte[0]); else File.Delete(file); return; }
+            catch (IOException) { } catch (UnauthorizedAccessException) { }
+            System.Threading.Thread.Sleep(15); // the game was looking at it
+        }
+    }
+    public static byte[][] Pieces(int id, string text) {
+        var all = Encoding.UTF8.GetBytes(text); int total = Math.Max(1, (all.Length + Piece - 1) / Piece); var o = new byte[total][];
+        for (int n = 0; n < total; n++) {
+            var b = new byte[Bits / 8]; b[0] = (byte)(id / 256); b[1] = (byte)(id % 256); b[2] = (byte)n; b[3] = (byte)total;
+            Array.Copy(all, n * Piece, b, 4, Math.Min(Piece, all.Length - n * Piece));
+            int s = 0, t = 0; for (int i = 0; i < 126; i++) { s = (s + b[i]) % 255; t = (t + s) % 255; }
+            b[126] = (byte)s; b[127] = (byte)t; o[n] = b;
+        }
+        return o;
+    }
+    public static void Say(string folder, int id, string text, int hold, int seconds) {
+        Stop(); int mine = turn; var pieces = Pieces(id, text);
+        worker = new System.Threading.Thread(() => { try { Run(folder, pieces, mine, hold, seconds); } catch (Exception) { } });
+        worker.IsBackground = true; worker.Start();
+    }
+    static void Run(string folder, byte[][] pieces, int mine, int hold, int seconds) {
+        string bit = Path.Combine(folder, "bit"), clk = Path.Combine(folder, "clk"); Directory.CreateDirectory(bit); Directory.CreateDirectory(clk);
+        var names = new string[Bits]; var there = new bool[Bits];
+        for (int i = 0; i < Bits; i++) { names[i] = Path.Combine(bit, i.ToString("0000") + ".wav"); there[i] = File.Exists(names[i]); }
+        var clock = new[] { Path.Combine(clk, "0.wav"), Path.Combine(clk, "1.wav") };
+        int side = File.Exists(clock[0]) ? 0 : 1; var until = DateTime.UtcNow.AddSeconds(seconds);
+        while (turn == mine && DateTime.UtcNow < until) {
+            foreach (var p in pieces) {
+                if (turn != mine) return;
+                Put(clock[side], false);
+                for (int i = 0; i < Bits; i++) { bool on = (p[i / 8] >> (7 - i % 8) & 1) == 1; if (on != there[i]) { Put(names[i], on); there[i] = on; } }
+                side = 1 - side; Put(clock[side], true);
+                for (int w = 0; w < hold && turn == mine; w += 20) System.Threading.Thread.Sleep(20);
+            }
+        }
+    }
+}
 '@
 [GuidedStrip]::Aware()
 
 $Utf8 = New-Object Text.UTF8Encoding $false
-$Box = Join-Path $AddOns 'GuidedAI_Data'
+$Own = Join-Path $AddOns 'Guided\GuidedAI'
+$Box = Join-Path $Own 'signals'
 $FactsDir = Join-Path $Data 'facts'
 $StateFile = Join-Path $Data 'state.json'
 $UpdatedFile = Join-Path $Data 'updated.txt'
@@ -183,56 +231,73 @@ if (-not $mine) {
 if (-not $mine) { Stop-Here 'An older GuidedAI is still running. Close its window, then open this again.' 2 }
 
 New-Item -ItemType Directory -Force $Data, $FactsDir, (Join-Path $Data 'gpt') | Out-Null
-$state = @{ arms = 0; armed = ''; token = ''; session = ''; agent = ''; last = ''; shortcut = $false; facts = ''; asked = $false; tray = $false }
+$state = @{ arms = 0; armed = ''; session = ''; agent = ''; last = ''; shortcut = $false; facts = ''; asked = $false; tray = $false }
 if (Test-Path $StateFile) { try { $old = Get-Content -Raw $StateFile | ConvertFrom-Json; foreach ($k in @($state.Keys)) { if ($null -ne $old.$k) { $state[$k] = $old.$k } } } catch { } }
 function SaveState { Save $StateFile (ConvertTo-Json $state) }
 
-# ---- the addon folders the game reads
+# ---- what the game reads
 
 $answer = @{ session = ''; got = 0; id = 0; text = $null; failed = $false; agent = '' }
 $have = @{ claude = 'missing'; gpt = 'missing' } # or signin, or ready
+# The last answer, for the next /reload.
 function Publish {
-    $lua = 'GuidedAI_Inbox={now=' + (Now) + ',session=' + [GuidedStrip]::Lua($answer.session) + ',got=' + $answer.got + ',facts=' + [GuidedStrip]::Lua($state.facts) + ',have={claude="' + $have.claude + '",gpt="' + $have.gpt + '"}'
-    if ($state.armed -and $state.armed -eq $script:running) { $lua += ',armed=' + [GuidedStrip]::Lua($state.token) + ',on=' + ($state.arms % 2) }
-    if ($null -ne $answer.text) { $lua += ',answers={{id=' + $answer.id + ',agent="' + $answer.agent + '",failed=' + $answer.failed.ToString().ToLower() + ',text=' + [GuidedStrip]::Lua($answer.text) + '}}' }
-    for ($i = 1; $i -le $Slots; $i++) { Save (Join-Path $AddOns ('GuidedAI_S{0:00}\Inbox.lua' -f $i)) ($lua + '}') }
+    $lua = 'nil'
+    if ($null -ne $answer.text) { $lua = '{session=' + [GuidedStrip]::Lua($answer.session) + ',id=' + $answer.id + ',agent="' + $answer.agent + '",failed=' + $answer.failed.ToString().ToLower() + ',text=' + [GuidedStrip]::Lua($answer.text) + '}' }
+    Save (Join-Path $Own 'Inbox.lua') "-- GuidedAI writes its last answer here. The game reads it at the next /reload.`nGuidedAI_Inbox=$lua`n"
 }
-function Install {
-    $made = 0
-    $interface = '16001'
-    $toc = Join-Path $AddOns 'Guided\Guided.toc'
-    if ((Test-Path $toc) -and (Get-Content -Raw $toc) -match '## Interface: *(\d+)') { $interface = $Matches[1] }
-    $want = @{ 'GuidedAI_Data' = "## Interface: $interface`n## Title: GuidedAI facts`n## Notes: Made by the GuidedAI helper. Leave it on.`n## LoadOnDemand: 1`n## SavedVariables: GuidedAIFacts`nData.lua`n" }
-    for ($i = 1; $i -le $Slots; $i++) { $want['GuidedAI_S{0:00}' -f $i] = "## Interface: $interface`n## Title: GuidedAI slot $i`n## Notes: Made by the GuidedAI helper. Leave it on.`n## LoadOnDemand: 1`nInbox.lua`n" }
-    foreach ($folder in $want.Keys) {
-        $dir = Join-Path $AddOns $folder; $file = Join-Path $dir "$folder.toc"
-        if (-not (Test-Path $file)) { New-Item -ItemType Directory -Force $dir | Out-Null; $made++ }
-        if (-not (Test-Path $file) -or [IO.File]::ReadAllText($file) -ne $want[$folder]) { Save $file $want[$folder] }
+# And for right now.
+function Tell {
+    if (-not $state.armed -or $state.armed -ne $script:running) { return }
+    $clean = { param($t) ([string]$t) -replace '[\x00\x1f]', ' ' }
+    $words = @($answer.session, $have.claude, $have.gpt, (& $clean $state.facts), $answer.agent, [string][int]$answer.failed, (& $clean $answer.text)) -join [string][char]31
+    [GuidedAir]::Say($Box, $answer.got, $words, 300, 90 + $words.Length / 40)
+    Signal 'sig' $answer.got
+}
+# Versions up to 1.6.1 made 61 folders in AddOns. They go, but only if there is nothing in them that GuidedAI didn't make.
+function Tidy {
+    foreach ($dir in Get-ChildItem -LiteralPath $AddOns -Directory -Filter 'GuidedAI_*') {
+        if ($dir.Name -notmatch '^GuidedAI_(S\d\d|Data)$' -or $dir.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        $known = "$($dir.Name).toc", "$($dir.Name).toc.new", 'Inbox.lua', 'Inbox.lua.new', 'Data.lua', 'Data.lua.new'
+        $strange = @(Get-ChildItem -LiteralPath $dir.FullName -Recurse -Force | Where-Object {
+            $in = $_.FullName.Substring($dir.FullName.Length + 1)
+            if ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) { $true }
+            elseif ($_.PSIsContainer) { $dir.Name -ne 'GuidedAI_Data' -or $in -notmatch '^(parked\\)?(ack|sig|ctl)$|^parked$' }
+            else { $in -notin $known -and ($dir.Name -ne 'GuidedAI_Data' -or $_.Length -gt 0 -or $in -notmatch '^(parked\\)?(ack|sig|ctl)\\[\w-]+\.wav$') }
+        })
+        if ($strange.Count) { Say "Left $($dir.Name) in AddOns alone, because something else is in it."; continue }
+        try { Remove-Item -LiteralPath $dir.FullName -Recurse -Force } catch { } # busy: next time
     }
-    $empty = Join-Path $Box 'Data.lua'
-    if (-not (Test-Path $empty)) { Save $empty "-- Nothing here. Guided keeps its quest facts for GuidedAI in this addon's saved data.`n" }
-    return $made
 }
 
 # ---- the signal files: all there before the game starts, taken away once it runs, put back one by one as signals
 
-$Kinds = 'ctl', 'ack', 'sig'
+$Kinds = 'ctl', 'ack', 'sig', 'clk', 'bit'
 $Parked = Join-Path $Box 'parked'
 function Restore {
+    [GuidedAir]::Stop()
+    $made = -not (Test-Path (Join-Path $Box 'here.wav'))
+    New-Item -ItemType Directory -Force $Box | Out-Null
+    Raise 'here.wav'
     foreach ($kind in $Kinds) {
         $aside = Join-Path $Parked $kind; $dir = Join-Path $Box $kind
         if (Test-Path $aside) { if (Test-Path $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }; Move-Item -LiteralPath $aside -Destination $dir }
         New-Item -ItemType Directory -Force $dir | Out-Null
-        $names = if ($kind -eq 'ctl') { 'off', 'on-0', 'on-1' } else { 1..$Signals | ForEach-Object { '{0:000}' -f $_ } }
+        $names = if ($kind -eq 'ctl') { 'off', 'on-0', 'on-1' } elseif ($kind -eq 'clk') { '0', '1' } elseif ($kind -eq 'bit') { 0..1023 | ForEach-Object { '{0:0000}' -f $_ } } else { 1..$Signals | ForEach-Object { '{0:000}' -f $_ } }
         foreach ($n in $names) { $f = Join-Path $dir "$n.wav"; if (-not [IO.File]::Exists($f)) { [IO.File]::WriteAllBytes($f, (New-Object byte[] 0)) } }
     }
-    $state.armed = ''; $state.token = ''; SaveState
+    $state.armed = ''; SaveState
+    if ($made) { $script:made = 1 }
 }
 function Raise($rel) {
     $file = Join-Path $Box $rel
     try { New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null; [IO.File]::WriteAllBytes($file, (New-Object byte[] 0)) } catch { }
 }
+# The game only knows files that were in place when it started.
+function TooLate {
+    if ($script:running -and $state.armed -ne $script:running -and (Test-Path $Parked)) { Say 'WoW was started before GuidedAI was ready. Close WoW and start it again to use it.' Yellow }
+}
 function Arm {
+    [GuidedAir]::Stop()
     $state.arms = [int]$state.arms + 1
     try {
         New-Item -ItemType Directory -Force $Parked | Out-Null
@@ -242,8 +307,8 @@ function Arm {
             if (Test-Path $aside) { Remove-Item -LiteralPath $dir -Recurse -Force } else { Move-Item -LiteralPath $dir -Destination $aside }
         }
         Raise "ctl\on-$($state.arms % 2).wav"
-        $state.armed = $script:running; $state.token = [Guid]::NewGuid().ToString('N').Substring(0, 8)
-    } catch { $state.armed = ''; $state.token = '' } # a file was busy: Guided then looks for the answer at set times instead
+        $state.armed = $script:running
+    } catch { $state.armed = ''; Say 'A signal file was busy. Ask again in a moment.' Yellow }
     SaveState
 }
 function Signal($kind, $id) { if ($state.armed -and $state.armed -eq $script:running) { Raise ('{0}\{1:000}.wav' -f $kind, $id) } }
@@ -252,11 +317,14 @@ function Signal($kind, $id) { if ($state.armed -and $state.armed -eq $script:run
 
 $factsSeen = [DateTime]::MinValue
 function TakeFacts {
-    $file = Get-ChildItem (Join-Path $ClientDir 'WTF\Account\*\SavedVariables\GuidedAI_Data.lua') -ErrorAction SilentlyContinue | Sort-Object LastWriteTimeUtc | Select-Object -Last 1
+    $file = Get-ChildItem (Join-Path $ClientDir 'WTF\Account\*\SavedVariables\Guided.lua') -ErrorAction SilentlyContinue | Sort-Object LastWriteTimeUtc | Select-Object -Last 1
     if (-not $file -or $file.LastWriteTimeUtc -eq $script:factsSeen -or ([DateTime]::UtcNow - $file.LastWriteTimeUtc).TotalSeconds -lt 2) { return }
     $script:factsSeen = $file.LastWriteTimeUtc
-    $lists = @{}; $list = $null; $key = ''
+    $lists = @{}; $list = $null; $key = ''; $ours = $false
     foreach ($line in [IO.File]::ReadAllLines($file.FullName, $Utf8)) {
+        # Guided's own settings are in the same file.
+        if ($line -match '^(\w+) = ') { $ours = $Matches[1] -eq 'GuidedAIFacts'; $list = $null; continue }
+        if (-not $ours) { continue }
         if ($line -match '^\s*\["(quests|journeys|route)"\] = \{') { $list = New-Object Collections.Generic.List[string]; $lists[$Matches[1]] = $list }
         elseif ($line -match '^\s*\["key"\] = "([^"\\]*)"') { $key = $Matches[1] }
         elseif ($null -ne $list -and $line -match '^\s*(?:\[\d+\] = )?"(.*)",?(?: -- \[\d+\])?\s*$') { $list.Add(($Matches[1] -replace '\\(.)', '$1')) }
@@ -336,7 +404,7 @@ function Finish($text, $failed) {
     $answer.id = $answer.got; $answer.failed = $failed
     $answer.text = if ($text.Length -gt 4000) { $text.Substring(0, 4000) + '...' } else { $text }
     Publish
-    Signal 'sig' $answer.id
+    Tell
     if ($failed) { Say $text Yellow } else { Say "$($Names[$answer.agent]) answered." Green }
 }
 $lastText = ''
@@ -425,10 +493,11 @@ function Handle($m) {
     # Someone may have installed or signed in to one meanwhile.
     if ($f[2] -eq 'check' -or (($have.Values -contains 'signin' -or $have.Values -notcontains 'ready') -and ((Get-Date) - $script:checked).TotalSeconds -gt 5)) { CheckAgents }
     $answer.session = $f[0]; $answer.got = $m.Id; $answer.text = $null
+    [GuidedAir]::Stop()
     Publish
     Signal 'ack' $m.Id
     $script:linked = $script:running
-    if ($f[2] -in 'hello', 'check') { Say 'Connected to the game.' Green; return }
+    if ($f[2] -in 'hello', 'check') { $answer.agent = ''; $answer.failed = $false; Tell; Say 'Connected to the game.' Green; return }
     Say "You: $($f[5])" White
     Ask $f[3] $f[4] $f[5] ($f[2] -eq 'ask')
 }
@@ -446,12 +515,12 @@ function FindGame {
 $linked = '' # the run of the game that has talked to us
 $found = $null; $made = 0
 function Prepare {
-    $script:made = Install
+    Tidy
     foreach ($one in 'claude', 'gpt') { Save (Join-Path $Data "rules-$one.txt") ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'rules.txt'), $Utf8) + "`n" + [IO.File]::ReadAllText((Join-Path $PSScriptRoot "rules-$one.txt"), $Utf8)) }
     CheckAgents
     $script:found = FindGame
     if ($script:found) { $script:running = $script:found.id }
-    if (-not $script:found -or (-not $state.armed -and -not (Test-Path $Parked))) { Restore }
+    if (-not $script:found -or (-not $state.armed -and -not (Test-Path $Parked)) -or -not (Test-Path (Join-Path $Box 'here.wav'))) { Restore } else { TooLate }
     Publish
     # The desktop shortcut is made once. One from before GuidedAI had its own window is brought up to date.
     if (-not $NoShortcut -and $state.shortcut -is [bool]) {
@@ -476,7 +545,7 @@ function Step {
         $script:found = FindGame
         if ($script:found) {
             $script:gone = $null
-            if ($script:found.id -ne $script:running) { $script:running = $script:found.id; if ($state.armed -and $state.armed -ne $script:running) { Restore } }
+            if ($script:found.id -ne $script:running) { $script:running = $script:found.id; TooLate; if ($state.armed -and $state.armed -ne $script:running) { Restore } }
         } elseif ($script:running) {
             # A window the game remakes is not the end of the game.
             if (-not $script:gone) { $script:gone = $t } elseif (($t - $script:gone).TotalSeconds -gt 12) { $script:running = ''; $script:gone = $null; Restore; Publish }
@@ -556,4 +625,4 @@ try {
         $timer.Start()
         [Windows.Threading.Dispatcher]::Run()
     }
-} finally { StopJob; $mutex.ReleaseMutex() }
+} finally { StopJob; try { Restore } catch { }; [GuidedAir]::Stop(); $mutex.ReleaseMutex() }

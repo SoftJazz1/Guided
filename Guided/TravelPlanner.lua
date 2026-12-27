@@ -152,13 +152,16 @@ end
 local function me() return { map = State.map, x = State.x, y = State.y } end
 
 -- Flying is worth it when it leaves clearly less to walk. Unknown distances count as worth it.
+-- To another zone the flight is the rule, even if it leaves a bit more to walk, unless the place is just over the border.
 local NEARBY, SAVES = 700, 500
-local function shorter(start, from, to, goal, gate)
+local function shorter(start, from, to, goal, gate, border)
     local direct = apart(start, goal)
     -- By road when the crossing is known: a straight line may go through a mountain.
     if direct and gate then direct = math.max(direct, (apart(start, gate) or 0) + (apart(gate, goal) or 0)) end
     if not direct then return true end
-    return direct > NEARBY and (apart(start, from) or 0) + (apart(to, goal) or 0) + SAVES < direct
+    local onFoot = (apart(start, from) or 0) + (apart(to, goal) or 0)
+    if border and (gate and apart(gate, goal) or direct) > NEARBY then return onFoot < direct * 1.25 end
+    return direct > NEARBY and onFoot + SAVES < direct
 end
 -- Two flight points in the player's own zone that shorten the way to a place there.
 function Travel.Hop(place)
@@ -337,7 +340,7 @@ function Travel.Plan(place, detailed)
                 for j = from and #path or 0, index, -1 do
                     local goal = j == #path and place or nil
                     if flies(at, path, index, j) then to = Travel.FlightOn(path[j].to, goal) end
-                    if to and j == index and not shorter(start, from, to, goal, path[j].edge.gate) then to = nil end
+                    if to and j == index and not shorter(start, from, to, goal, path[j].edge.gate, true) then to = nil end
                     if to then last = j break end
                 end
                 if last then

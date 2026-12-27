@@ -430,7 +430,7 @@ local function dress(step)
     if step.place.x then
         local c, n, w = API.World(step.place.map, step.place.x, step.place.y)
         for _, other in ipairs(Engine.options) do
-            if #step.nearby < 2 and other.key ~= step.key and other.place.x and n and enough(other) and not other.group then
+            if #step.nearby < 2 and other.key ~= step.key and not (other.type == "accept" and G.Tasks[other.quest] and G.Tasks[other.quest].rush) and other.place.x and n and enough(other) and not other.group then
                 local c2, n2, w2 = API.World(other.place.map, other.place.x, other.place.y)
                 if c2 == c and n2 and (n - n2) ^ 2 + (w - w2) ^ 2 < 120 ^ 2 then
                     step.nearby[#step.nearby + 1] = { title = other.type == "accept" and ("Pick up “%s”"):format(other.questName) or other.type == "turnin" and ("Hand in “%s”"):format(other.questName) or titles[other.type](other), type = other.type, key = other.key, quest = other.quest, part = G.Journeys.Tag(other.quest, true) }
@@ -490,6 +490,22 @@ local function begun(action)
     return false
 end
 
+-- Deliveries against the clock. One being carried comes before everything else.
+local function rushing()
+    for _, action in ipairs(Engine.options) do
+        if action.type ~= "accept" and G.Tasks[action.quest] and G.Tasks[action.quest].rush then return action end
+    end
+end
+-- One not taken yet waits while the route still has something to do nearby that isn't on the way to where it goes.
+local function tooSoon(action)
+    local rush = action.type == "accept" and G.Tasks[action.quest] and G.Tasks[action.quest].rush
+    if not (rush and action.position) then return false end
+    for _, other in ipairs(Engine.options) do
+        if other ~= action and other.position and other.position < action.position + 30 and other.place and other.place.map and other.place.map ~= rush and enough(other) then return true end
+    end
+    return false
+end
+
 local function choose()
     if State.dead then return deadStep() end
     if Data.status == "loading" then return { type = "loading", title = "Getting to know your character" } end
@@ -511,6 +527,8 @@ local function choose()
         if Tracker.IsDone(following) or Tracker.abandoned[following] or G.char.followPickup and Tracker.log[following] then G.char.following = nil end
         for _, action in ipairs(Engine.options) do if action.quest == G.char.following then return action end end
     end
+    local rush = rushing()
+    if rush then return rush end
     local trip = G.Dungeons.Step()
     if trip then return trip end
     local journey = G.Journeys.Step()
@@ -522,7 +540,7 @@ local function choose()
         return { type = "level", key = "hunt", hunting = true, title = "Reach level " .. hunt.goal, goal = hunt.goal, place = Data.HuntingSpot() }
     end
     local top
-    for _, action in ipairs(Engine.options) do if enough(action) then top = action break end end
+    for _, action in ipairs(Engine.options) do if enough(action) and not tooSoon(action) then top = action break end end
     local stay = top and betterToStay(top)
     if stay then return { type = "level", title = "Reach level " .. stay, goal = stay, place = Data.HuntingSpot() } end
     if top then
@@ -535,7 +553,7 @@ local function choose()
         end
         if current and not Engine.rethink then
             for _, action in ipairs(Engine.options) do
-                if action.key == current.key and enough(action) and not (top.loop and action.type == "turnin" and not action.position) and (action.position or not top.position or begun(action))
+                if action.key == current.key and enough(action) and not tooSoon(action) and not (top.loop and action.type == "turnin" and not action.position) and (action.position or not top.position or begun(action))
                     and (top.score - action.score < 45 or action.type == "objective" and ((action.yards or 999) < 150 or begun(action))) then return action end
             end
         end
@@ -727,7 +745,7 @@ function Engine.Refresh(reason)
     Engine.options = Engine.Gather()
     if #Engine.options == 0 and next(G.char.skipped) then Engine.onlySkipped = #Engine.Gather(true) > 0 else Engine.onlySkipped = false end
     local step = choose()
-    step = dress(flightStop(step) or homeStop(step) or step)
+    step = dress(step.type ~= "accept" and G.Tasks[step.quest] and G.Tasks[step.quest].rush and step or flightStop(step) or homeStop(step) or step)
     Engine.rethink = false
     if before and before.key ~= step.key and before.quest then
         local quest = Tracker.log[before.quest]
@@ -872,7 +890,7 @@ function Engine.Suggests(id)
     local step, key = Engine.step, "accept:" .. tostring(id)
     if not (id and step) or Data.status ~= "ready" then return false end
     if step.key == key or G.char.following == id then return true end
-    if G.char.skipped[key] or G.char.unavailable[id] then return false end
+    if G.char.skipped[key] or G.char.unavailable[id] or G.Tasks[id] and G.Tasks[id].rush then return false end
     if G.Dungeons.Wants(id) or G.Journeys.Wants(id) then return true end
     for _, other in ipairs(step.nearby or {}) do if other.key == key then return true end end
     if step.journey or step.trip or G.char.following then return false end

@@ -158,9 +158,10 @@ function Facts.Key()
     return table.concat({ C_AddOns.GetAddOnMetadata("Guided", "Version") or "?", C_AddOns.GetAddOnMetadata("QuestieDB", "Version") or "?", State.faction or "?", (select(2, UnitClass("player"))) or "?", "r2" }, " ") -- r2: goes up when the routes change
 end
 
--- Written a little per frame, never in a fight. The game saves it at the next /reload or logout, and the helper picks it up there.
+-- Written a little per frame, never in a fight. The game saves it with Guided's settings at the next /reload or
+-- logout, and the helper picks it up there. AILink forgets it at the next start, so it isn't kept twice.
 function Facts.Write()
-    if Facts.writing or Data.status ~= "ready" or not C_AddOns.LoadAddOn("GuidedAI_Data") then return end
+    if Facts.writing or Data.status ~= "ready" then return end
     Facts.writing = true
     local ids, seen, out, at = {}, {}, { quests = {}, journeys = {}, route = {} }, 0
     local function want(id) if not seen[id] then seen[id] = true ids[#ids + 1] = id end end

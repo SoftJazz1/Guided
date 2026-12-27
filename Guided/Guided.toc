@@ -2,11 +2,11 @@
 ## Title: |cff69a7ffGuided|r
 ## Notes: Friendly, step-by-step leveling help. It always tells you what to do next and how to get there.
 ## Author: Guided
-## Version: 1.6.1
+## Version: 1.6.2
 ## Category: Quests
 ## IconTexture: Interface\AddOns\Guided\Media\logo.tga
 ## OptionalDeps: QuestieDB, Questie, TomTom
-## SavedVariables: GuidedDB
+## SavedVariables: GuidedDB, GuidedAIFacts
 ## SavedVariablesPerCharacter: GuidedCharDB
 ## AddonCompartmentFunc: Guided_OnCompartmentClick
 ## X-Curse-Project-Dependencies: questiedb
@@ -52,6 +52,7 @@ UI\Tags.lua
 UI\MapPins.lua
 Debug.lua
 AutoQuest.lua
+GuidedAI\Inbox.lua
 AILink.lua
 AIFacts.lua
 AIChat.lua

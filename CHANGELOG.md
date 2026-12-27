@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.2 (beta)
+
+### Changed
+- **Flying to another zone** is now the rule once you know both flight points. Guided only sends you on foot when the place is just over the border, or when flying would mean a lot more running.
+- **Crate Expectations** (Winterspring): Guided now has you take the crate last, then sends you straight to Hyjal with it. Before, it could send you to Moonglade and back while the crate kept exploding. Auto-accept no longer takes it early.
+- **GuidedAI no longer adds folders to AddOns.** Everything it needs is now inside `Guided\GuidedAI`, and it removes the 61 `GuidedAI_` folders older versions made. Close WoW and start it again once after updating, with GuidedAI open. If an answer doesn't get through, a reload shows it.
+- **GuidedAI needs the game's sound switched on.** The volume can be zero.
+
+### Known limits
+- The new GuidedAI has worked in the game. The flying and Crate Expectations changes are only tested outside the game so far.
+
 ## 1.6.1 (beta)
 
 ### Changed

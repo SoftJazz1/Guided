@@ -62,7 +62,7 @@ GuidedAI is only in the **`with-AI`** zip. The normal Guided zip has none of it:
 |---|---|
 | Draws your message as tiny, almost black dots in the top-left corner of the game, and reads only that corner | Press keys, move the mouse or play for you |
 | Sends your question, level, race, class, place, quest log and progress to your own Claude or GPT | Send your character's name |
-| Saves the answer in small `GuidedAI_` addon folders for the game to load | Read or change the game's memory or connection |
+| Passes the answer to the game with tiny empty files in `Guided\GuidedAI\signals`. Nothing is added to AddOns outside the Guided folder | Read or change the game's memory or connection |
 | When you press **Update**, downloads the newest version from this page, checks it and installs it in `AddOns\Guided` | Look for updates or install anything on its own |
 | Lets the AI search the web and use Guided's quest facts | Let the AI run programs, change files, open your other files or use your connected accounts |
 
@@ -77,7 +77,7 @@ GuidedAI is only in the **`with-AI`** zip. The normal Guided zip has none of it:
 3. Quit the game completely and start it again. Play in windowed or borderless mode.
 4. In Guided's Settings, AI, you can pick who answers. With only one installed, that one does.
 
-**To remove it:** switch off **Start with Windows** if it's on, close GuidedAI, install the normal Guided zip, then delete the `Guided\GuidedAI` and `GuidedAI_` folders in AddOns and `%LOCALAPPDATA%\GuidedAI`.
+**To remove it:** switch off **Start with Windows** if it's on, close GuidedAI, install the normal Guided zip, then delete the `Guided\GuidedAI` folder in AddOns and `%LOCALAPPDATA%\GuidedAI`.
 
 The link is adapted from [WoW AI](https://github.com/chelinho139/wow-ai) by chelinho139 (MIT license, included).
 
