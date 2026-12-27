@@ -154,9 +154,55 @@ end
 -- from QuestieDB. Fine Feathered Friend leads to Notation, Notation, Notation: seen in game (2026-12-26) and on warcraft.wiki.gg.
 local LEADS = { [95766] = 95317 }
 -- Quests the game holds back although QuestieDB lists nothing before them, and the quest that has to be handed in first.
--- Barkskin Burrow (Hyjal): seen in game that the elders and Fennar offer nothing at first. The burrow's own chain leads to them.
-local NEEDS = { [95107] = 91697, [93832] = 91697, [93833] = 91697, [95108] = 91697, [96666] = 91697, [94504] = 91697, [91698] = 91697,
-    [93830] = 92111, [93828] = 92111, [93834] = 92111 }
+local NEEDS = { [91698] = 91697 }
+-- Quests that want a standing first: { faction, reaction }, 4 is Neutral. Not in QuestieDB. Seen in game: at Unfriendly the elders,
+-- Fennar and Dala of Barkskin Burrow (Hyjal) offer only the quests of its chain. That Neutral opens the rest is a guess.
+local BURROW = 2747
+Data.Ranks = {}
+for _, id in ipairs({ 93828, 93830, 93832, 93833, 93834, 95107, 95108, 96666 }) do Data.Ranks[id] = { BURROW, 4 } end
+local RANKS = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }
+local RANK_FROM = { -42000, -6000, -3000, 0, 3000, 9000, 21000, 42000 }
+local function rankOf(points) for i = 8, 2, -1 do if points >= RANK_FROM[i] then return i end end return 1 end
+-- The player's standing: rank, points, the faction's name. nil when the game doesn't say. Asked once per refresh.
+local standings = {}
+function Data.ForgetStandings() standings = {} end
+function Data.Standing(faction)
+    local known = standings[faction]
+    if known == nil then
+        local info = API.Call("C_Reputation.GetFactionDataByID", faction)
+        known = false
+        if type(info) == "table" then
+            local rank, points, secret = info.reaction, info.currentStanding, issecretvalue or function() return false end
+            if not secret(rank) and type(rank) == "number" then known = { rank, not secret(points) and type(points) == "number" and points or nil, info.name } end
+        end
+        standings[faction] = known
+    end
+    if known then return known[1], known[2], known[3] end
+end
+-- The faction a quest earns reputation with, usually that of whoever gives it.
+function Data.Earns(id)
+    local list = DB and DB.Quest.reputationReward(id)
+    return list and list[1] and list[1][1]
+end
+-- What is missing, in words, or nil when the standing is enough.
+function Data.RankMissing(id)
+    if Data.early[id] then return end
+    local want = Data.Ranks[id]
+    if want then
+        local now, _, name = Data.Standing(want[1])
+        return now and now < want[2] and ("needs %s with %s"):format(RANKS[want[2]], name or "them") or nil
+    end
+    local quest = Data.quests[id]
+    local least, most = quest and quest.minRep, quest and quest.maxRep
+    if least then
+        local _, points, name = Data.Standing(least[1])
+        if not points or points < least[2] then return ("needs %s with %s"):format(RANKS[rankOf(least[2])], name or "a faction you haven't met") end
+    end
+    if most then
+        local _, points, name = Data.Standing(most[1])
+        if not points or points >= most[2] then return "your standing with " .. (name or "a faction") .. " is too high" end
+    end
+end
 Data.Needs = NEEDS
 -- Quests that start for everyone at the moment one player accepts: escorts, defenses, scenes. Whoever isn't quick misses out.
 -- The game marks its older ones ("party accept"). Forever's own quests don't carry the mark, so these are picked by hand.
@@ -183,7 +229,7 @@ local function build(id, hidden, chained)
     local name = Q.name(id)
     if not name or name:find("^%[") or name:find("DEPRECATED") then return end
     local skill, minRep, maxRep = Q.requiredSkill(id), Q.requiredMinRep(id), Q.requiredMaxRep(id)
-    if skill or minRep or maxRep or (Q.requiredSpell(id) or 0) ~= 0 or Q.requiredRanks(id) then return end
+    if skill or (Q.requiredSpell(id) or 0) ~= 0 or Q.requiredRanks(id) then return end
     -- Negative groups are holidays, professions and events. Only the class groups are kept.
     if sort < 0 and not classGroups[-sort] then return end
     local starts = Q.startedBy(id)
@@ -199,6 +245,7 @@ local function build(id, hidden, chained)
         factionOK = not side or side:find(State.faction == "Horde" and "H" or "A") ~= nil
     end
     if not factionOK then return end
+    if minRep or maxRep then local who = Data.Finisher(id) if not (who and who.x) then return end end
     return {
         id = id, name = name, level = Q.questLevel(id) or 0, required = Q.requiredLevel(id) or 0,
         maxLevel = Q.requiredMaxLevel(id) or 0, class = classes ~= 0, start = start, map = start and start.map, item = item or nil,
@@ -206,7 +253,7 @@ local function build(id, hidden, chained)
         next = Q.nextQuestInChain(id) or 0, parent = Q.parentQuest(id) or 0,
         leadsTo = LEADS[id] or Q.breadcrumbForQuestId(id) or 0, untilDone = Q.availableUntilCompleted(id) or 0,
         startingWith = Q.availableStartingWith(id) or 0, blockedBy = Q.disabledByQuest(id) or 0,
-        area = sort > 0 and sort or nil,
+        area = sort > 0 and sort or nil, minRep = minRep, maxRep = maxRep,
     }
 end
 
@@ -374,10 +421,11 @@ end
 -- Names of what an item comes from, plus the best place to find it.
 local function itemTarget(item, preferMap)
     local name, best = DB.Item.name(item), nil
-    local sources, near, far, prey = {}, {}, {}, {}
+    local sources, near, far, prey, things = {}, {}, {}, {}, {}
     for index, kind in ipairs({ "npc", "object" }) do
         local ids = (index == 1 and DB.Item.npcDrops(item) or DB.Item.objectDrops(item)) or {}
-        if kind == "npc" then for i = 1, math.min(#ids, 40) do if not isFriend(ids[i]) then prey[#prey + 1] = ids[i] end end end
+        if kind == "npc" then for i = 1, math.min(#ids, 40) do if not isFriend(ids[i]) then prey[#prey + 1] = ids[i] end end
+        else for i = 1, math.min(#ids, 40) do things[i] = ids[i] end end
         for i = 1, math.min(#ids, 12) do
             local place = Data.Locate(kind, ids[i], preferMap)
             if place and place.name then
@@ -407,7 +455,7 @@ local function itemTarget(item, preferMap)
             if best then return { type = "buy", name = name, from = { best.name }, place = best, npcs = { best.name } } end
         end
     end
-    return { type = best and best.kind == "object" and "gather" or "loot", name = name, from = sources, place = best, npcs = #near > 0 and near or far, prey = prey }
+    return { type = best and best.kind == "object" and "gather" or "loot", name = name, from = sources, place = best, npcs = #near > 0 and near or far, prey = prey, things = things }
 end
 
 -- Where somebody or something stands in one zone: a list of { x, y }, thinned out when there are very many.
@@ -500,6 +548,30 @@ function Data.Targets(id, preferMap)
     end
     out.north, out.west = State.north, State.west
     cache[key] = out
+    return out
+end
+-- Every spot in one zone where a quest's unfinished goals can be worked on: { x, y, kind, id, name }.
+-- An elite only counts when the goal is about that elite.
+function Data.Haunts(quest, map)
+    local out, used = {}, {}
+    if Data.status ~= "ready" or not DB then return out end
+    local function add(kind, id, elite)
+        if used[kind .. id] or #out >= 300 then return end
+        used[kind .. id] = true
+        local rank = kind == "npc" and DB.Npc.rank(id)
+        if not elite and (rank == 1 or rank == 2 or rank == 3) then return end
+        local name = entity(kind).name(id)
+        for _, spot in ipairs(Data.Spots(kind, id, map)) do out[#out + 1] = { x = spot[1], y = spot[2], kind = kind, id = id, name = name } end
+    end
+    for index, objective in ipairs(quest.objectives or {}) do
+        local target = not objective.finished and Data.TargetFor(quest.id, objective, index)
+        local place, kind = target and target.place, target and target.type
+        if place and not place.dungeon and (kind == "kill" or kind == "loot" or kind == "gather" or kind == "use") then
+            for _, id in ipairs(target.prey or {}) do add("npc", id, place.elite) end
+            for _, id in ipairs(target.things or {}) do add("object", id) end
+            if place.id and (kind ~= "use" or place.kind == "object") then add(place.kind, place.id, true) end
+        end
+    end
     return out
 end
 -- Where the monsters of a quest's unfinished goals appear in one zone: { { x, y }, ... }.

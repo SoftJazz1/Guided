@@ -119,9 +119,10 @@ local function card(flow, step, reviewing)
         end
     end
     for _, line in ipairs(step.warnings) do warning(flow, line) end
+    local goal = step == Engine.step and Nav.Goal() or step.place
     if step.place.x then
         flow:Icon("pin", 14, "muted", 0, 1)
-        flow:Text({ text = ("%.1f, %.1f"):format(step.place.x, step.place.y), size = Style.size.small, weight = "semibold", align = "RIGHT", float = true })
+        flow:Text({ text = ("%.1f, %.1f"):format(goal.x, goal.y), size = Style.size.small, weight = "semibold", align = "RIGHT", float = true })
         flow:Text({ text = API.MapName(step.place.map) or "", size = Style.size.small, color = "soft", indent = 21, right = 86 })
         flow:Gap(12)
     end
@@ -382,7 +383,7 @@ end
 
 function views.lost(flow)
     local step = Engine.step
-    local way, yards = Travel.Direction(step.place)
+    local way, yards = Travel.Direction(Nav.Goal())
     flow:Text({ text = "Let's get you back on track", size = Style.size.objective, weight = "bold" })
     flow:Gap(6)
     flow:Text({ text = "Nothing is lost. Your progress is safe.", color = "soft" })
@@ -398,7 +399,8 @@ function views.lost(flow)
     fact("DO THIS NOW", step.title)
     fact("YOU ARE IN", State.zone)
     if step.place.map then
-        local spot = step.place.x and ("  (%.1f, %.1f)"):format(step.place.x, step.place.y) or ""
+        local goal = Nav.Goal()
+        local spot = goal.x and ("  (%.1f, %.1f)"):format(goal.x, goal.y) or ""
         fact("GO TO", (step.place.name and step.place.name .. ", " or "") .. (API.MapName(step.place.map) or "") .. spot)
         if way then fact("WHICH WAY", ("Head %s, about %s"):format(way, Travel.YardsText(yards))) end
     end
@@ -767,6 +769,12 @@ function Main.Create()
     if G.char.setup and last.quest then Main.welcome = ("Welcome back! Last time you finished “%s”. Here's what's next."):format(last.quest) end
 end
 
+G.On("SPOT", function()
+    local spot = G.Nav.spot
+    if spot and G.settings.autoPin then API.SetPin(spot.map, spot.x, spot.y, spot.name) end
+    if Main.view == "step" then Main.Draw() end
+    G.Safe("map pins", G.MapPins.Draw)
+end)
 G.On("STEP", function()
     -- A new step closes the small extras so it starts clean, but leaves travel help as it was.
     if Engine.step and Main.stepKey ~= Engine.step.key then

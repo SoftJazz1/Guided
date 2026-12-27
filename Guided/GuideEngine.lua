@@ -40,7 +40,8 @@ end
 local ASK_AGAIN, BESIDE = 5, 150
 function Engine.NotYet(id)
     local one = G.char.notYet[id]
-    if one and (one.level ~= State.level or (G.char.steps or 0) - one.steps >= ASK_AGAIN or Tracker.log[id]) then G.char.notYet[id] = nil return false end
+    local rank = one and one.rank and Data.Standing(one.faction)
+    if one and (one.level ~= State.level or rank and rank > one.rank or (G.char.steps or 0) - one.steps >= ASK_AGAIN or Tracker.log[id]) then G.char.notYet[id] = nil return false end
     return one ~= nil
 end
 function Engine.AskAgain()
@@ -64,7 +65,10 @@ function Engine.NotOffered(actions)
         local id = action.quest
         if G.char.following == id then G.char.following = nil end
         if Engine.forced == action.key then Engine.forced = nil end
-        if Engine.ComesBack(action) then G.char.skipped[action.key] = time() else G.char.notYet[id] = { level = State.level, steps = G.char.steps or 0 } end
+        if Engine.ComesBack(action) then G.char.skipped[action.key] = time() else
+            local faction = Data.Earns(id)
+            G.char.notYet[id] = { level = State.level, steps = G.char.steps or 0, faction = faction, rank = faction and Data.Standing(faction) or nil }
+        end
         names[#names + 1] = "“" .. action.questName .. "”"
     end
     if #names == 0 then return end
@@ -101,7 +105,9 @@ local function openSteps(guide)
             if quest and not tooHard(guide.strict and 0 or quest.level, Data.Demands(quest.id).group, guide.strict) and not Engine.Held(quest.id) and not Engine.NotYet(quest.id) and Selector.CanAccept(quest) then count = count + 1 end
         elseif entry[2] == "turnin" and Tracker.log[entry[1]] then
             local quest = Tracker.log[entry[1]]
-            if quest.ready or not tooHard(quest.level, quest.group > 1, guide.strict) and not Engine.Held(quest.id) then count = count + 1 end
+            local waits = G.Tasks[entry[1]] and G.Tasks[entry[1]].waits
+            if quest.failed then waits = true end
+            if quest.ready or not waits and not tooHard(quest.level, quest.group > 1, guide.strict) and not Engine.Held(quest.id) then count = count + 1 end
         end
     end
     return count
@@ -380,7 +386,7 @@ function Engine.Gather(includeSkipped)
     end
     for id, quest in pairs(Tracker.log) do
         -- The full list keeps a quest marked as done by hand: while the game still has it, it can be handed in.
-        if includeSkipped or not G.char.manual[id] then
+        if not quest.failed and (includeSkipped or not G.char.manual[id]) then
             if quest.ready then
                 add({ type = "turnin", quest = id, level = quest.level, place = Data.Finisher(id) or {} })
             else
@@ -529,7 +535,7 @@ end
 -- Quests against the clock. One being carried comes before everything else. The game tells about its own timers; the ones it
 -- doesn't show are in TaskPlaces.
 function Engine.Timed(id)
-    if not Tracker.log[id] then return false end
+    if not Tracker.log[id] or Tracker.log[id].failed then return false end
     if G.Tasks[id] and G.Tasks[id].rush then return true end
     local total, gone = API.Call("C_QuestLog.GetTimeAllowed", id)
     return type(total) == "number" and type(gone) == "number" and total > 0 and gone < total
@@ -781,6 +787,7 @@ function Engine.Refresh(reason)
     if not G.char then return end
     if G.char.paused then G.Fire("STEP") return end
     State.Update()
+    Data.ForgetStandings()
     Tracker.Update()
     G.Safe("drop rate", G.Stats.Count)
     local before = Engine.step
@@ -846,6 +853,11 @@ local AGAIN, NEAR_AGAIN = 600, 400 -- seconds, and yards from the place
 local function bringBack()
     -- Skipped because nobody offered it yet: it returns once the quest before it is handed in.
     for id, before in pairs(Data.Needs) do if G.char.skipped["accept:" .. id] and not Tracker.IsDone(before) and not Data.early[id] then G.char.skipped["accept:" .. id] = nil end end
+    if not G.char.askedAgain then -- once: skips from before 1.6.6, when Guided sent players there too early
+        G.char.askedAgain = true
+        for id in pairs(Data.Ranks) do G.char.skipped["accept:" .. id] = nil end
+    end
+    for id in pairs(Data.Ranks) do if G.char.skipped["accept:" .. id] and Data.RankMissing(id) then G.char.skipped["accept:" .. id] = nil end end
     for id, task in pairs(G.Tasks) do
         local key = task.comes and "accept:" .. id
         local since = key and G.char.skipped[key]
@@ -984,10 +996,10 @@ function Engine.Offered(id)
     if not id then return end
     if G.char.notYet[id] then G.char.notYet[id] = nil Engine.Rethink("offered now") end
     -- Someone does offer it, so what NEEDS says doesn't hold for this player.
-    local early = Data.Needs[id] and not Data.early[id] and not Tracker.IsDone(Data.Needs[id])
+    local early = not Data.early[id] and (Data.Needs[id] and not Tracker.IsDone(Data.Needs[id]) or Data.RankMissing(id) ~= nil)
     if early then
         Data.early[id] = true
-        if Data.quests[id] then Data.quests[id].any = nil end
+        if Data.Needs[id] and Data.quests[id] then Data.quests[id].any = nil end
     end
     if not (early or G.char.unavailable[id]) then return end
     G.char.unavailable[id] = nil

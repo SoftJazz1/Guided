@@ -15,6 +15,8 @@ function Selector.CanAccept(quest)
     if active(id) then return false, "already in your quest log" end
     if G.char.unavailable[id] then return false, "you marked it as not there" end
     if quest.required > State.level then return false, "needs level " .. quest.required end
+    local rank = Data.RankMissing(id)
+    if rank then return false, rank end
     if quest.maxLevel > 0 and State.level > quest.maxLevel then return false, "only for lower levels" end
     if quest.any then
         local ok = false

@@ -17,17 +17,16 @@ G.AllianceChapter({
         # Back to the foothills
         92009o 92009t 92011a 93773t 96930a 92171a 96930t 91881a 96931a 92094t
         # Barkskin Burrow and the west camp
-        92702a 92702o 93952a 93952o 93952t 92111a 92111t 93831a 92702t 93831o 93831t 91697a 91697o 91697t
-        93832a 93826a 93833a 95108a 93830a 93828a 93828o 93825a 93825o 93833o 93830o 93826o 90865a 92449a
-        90865o 93832o 92449o 91881t 92449t 90750a 96674a 96674o 90750o 95027a 90750t 95218a 96674t 95218t
-        90865t 93827a 93828t 93830t 95273a 93834a 93834o 93834t 95107a 93832t 93826t 93833t 92064a 92064o
-        92064t 96559a 96559t 93383a 93383o 93383t
+        92702a 92702o 93952a 93952o 93952t 92111a 92111t 94504a 93831a 92702t 93831o 93831t 91697a 91697o
+        91697t 93826a 93825a 93827a
         # Above the burrow
-        95273o 91698a 96979a 93615a 91698o 93615o 92015a 92015o 92015t 92014a 92014o 92014t 96992a 96931t
-        96978a 96939a 96979o 93827o 96979t 96991a
-        # Last visit to the burrow
-        91698t 91696a 95107o 95108o 91696o 91696t 93827t 95273t 93825t 96666a 95107t 94504a 95108t 94504t
-        96666t 95027o
+        92064a 92064o 92064t 96559a 96559t 93383a 93383o 93383t 91698a 96979a 93615a 93826o 91698o 93615o
+        92015a 92015o 92015t 92014a 92014o 92014t 96992a 96931t 96978a 96939a 96979o 93827o 96979t 96991a
+        # Neutral with the burrow
+        91698t 91696a 91696o 91696t 93825o 93826t 93825t 93827t 93830a 93828a 93828o 93834a 95107a 93833a
+        93833o 93830o 93834o 93833t 95108a 94504t 93832a 93834t 93830t 93828t 95273a 90865a 91881t 92449a
+        92449o 90865o 93832o 95108o 95107o 95273o 95107t 96666a 96666t 93832t 95108t 95273t 90865t 92449t
+        90750a 96674a 90750o 95027a 90750t 95218a 96674o 96674t 95218t 95027o
         # The western battlefields
         92100a 92591a 92100t 96550a 96550o 96550t 90702a 96939t 96957a 96957o 92591o 90702o 90702t 92591t
         91688a 94832a 94832t 96077a 95027t 92317a 96957t 92317o 93615t 96978t 93617a 93617o 93617t 96992o
@@ -60,6 +59,7 @@ G.AllianceChapter({
         ["92009a"] = "Timed. Take it last.",
         ["92009o"] = "Fly to Tainted Foothills.",
         ["96674a"] = "Repairs are next door to the inn (15.8, 50.7).",
+        ["94504t"] = "Not Neutral yet? Give Brerufa your Deadwood beads, 8 at a time.",
         ["96991t"] = "Path up starts at the bridge, 41.6, 45.4.",
         ["93197t"] = "Fly from Fayran (68.6, 44.1) via Tainted Foothills.",
         ["92011t"] = "Fly to Tainted Foothills.",
@@ -71,9 +71,9 @@ G.AllianceChapter({
         ["95320a"] = "The crow and Felflick give a long run of quests in one small area.",
         ["96321a"] = "This opens the main story of the zone, which unlocks quests all the way to the summit.",
         ["92612t"] = "The story runs through Moonglade. The parts from Everlook fit into the same trip.",
-        ["92702a"] = "Brerufa comes first. The burrow's elders only have work for you after “Meet the Elders”.",
+        ["92702a"] = "Brerufa comes first. The elders have more work for you once the burrow is Neutral to you.",
         ["94504a"] = "This finishes by itself while you help the burrow.",
-        ["96666a"] = "This finishes by itself while you help the burrow.",
+        ["96666a"] = "This finishes by itself once the burrow is Friendly to you.",
         ["92593a"] = "Two errands lead to the same pair of towers.",
         ["96077a"] = "Keep the ring for now. It is handed in near Stormwind at the very end.",
         ["93197t"] = "Worth the flight: three quests in Everlook, and the last one brings you back to the summit.",

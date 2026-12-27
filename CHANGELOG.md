@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.6.6 (beta)
+
+### Added
+- **From spot to spot:** near a quest goal, the arrow now leads you through the nearby places where its monsters or objects appear, and ticks each one off as you reach it. With all of them done it goes back to the one that has had the longest to refill. It waits for a fight to end before moving on.
+- **Reputation:** quests that need a certain standing now follow your real reputation. Before, Guided left out all of them (about 150 for each side).
+
+### Fixed
+- **Barkskin Burrow** (Mount Hyjal): the elders, Fennar and Dala hold eight quests back until you're Neutral. The route now does the quests that earn reputation first, and says when Deadwood beads help.
+- **Barkskin Beginnings** comes right after Of Friend and Fur, when it is offered.
+- **Failed quests** are no longer a step. Guided says so once and suggests the quest again after you abandon it.
+- **GuidedAI:** answers get through at a low frame rate and when a file is busy, no more needless "Close WoW and start it again", a clear message when the game's sound is off, more than 300 questions in one session, and no freezing while you sign in to Claude.
+
+### Known limits
+- Tested outside the game only so far.
+- That Neutral opens those eight quests follows from what a player saw and the reputation the others give. No source confirms it yet.
+- The arrow doesn't know about height: in caves and on cliffs a spot can be above or below you.
+
 ## 1.6.5 (beta)
 
 ### Changed

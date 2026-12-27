@@ -24,9 +24,10 @@ local function gather()
     end
     if Data.status == "ready" and step and step.place then
         quest = step.quest
-        add(step.place, step.title or step.place.name, step.place.name, ICONS[step.type == "objective" and step.target and step.target.type or step.type] or "target", true)
+        local goal = G.Nav.Goal()
+        add(goal, step.title or step.place.name, step.place.name, ICONS[step.type == "objective" and step.target and step.target.type or step.type] or "target", true)
         local stop = G.Nav.Place()
-        if stop and stop ~= step.place then add(stop, stop.name or "On the way", "On the way", "walk", true) end
+        if stop and stop ~= goal then add(stop, stop.name or "On the way", "On the way", "walk", true) end
     end
     for id, info in pairs(Data.status == "ready" and Tracker.log or {}) do
         quest = id

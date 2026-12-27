@@ -145,13 +145,15 @@ public class GuidedStrip {
 public static class GuidedAir {
     public const int Bits = 1024, Piece = 122;
     static System.Threading.Thread worker; static volatile int turn;
-    public static void Stop() { turn++; var w = worker; worker = null; if (w != null) w.Join(3000); }
-    static void Put(string file, bool there) {
+    public static void Stop() { turn++; var w = worker; if (w != null) w.Join(3000); }
+    // False when the file stayed busy.
+    static bool Put(string file, bool there) {
         for (int i = 0; i < 6; i++) {
-            try { if (there) File.WriteAllBytes(file, new byte[0]); else File.Delete(file); return; }
+            try { if (there) File.WriteAllBytes(file, new byte[0]); else File.Delete(file); return true; }
             catch (IOException) { } catch (UnauthorizedAccessException) { }
             System.Threading.Thread.Sleep(15); // the game was looking at it
         }
+        return false;
     }
     public static byte[][] Pieces(int id, string text) {
         var all = Encoding.UTF8.GetBytes(text); int total = Math.Max(1, (all.Length + Piece - 1) / Piece); var o = new byte[total][];
@@ -164,8 +166,8 @@ public static class GuidedAir {
         return o;
     }
     public static void Say(string folder, int id, string text, int hold, int seconds) {
-        Stop(); int mine = turn; var pieces = Pieces(id, text);
-        worker = new System.Threading.Thread(() => { try { Run(folder, pieces, mine, hold, seconds); } catch (Exception) { } });
+        Stop(); int mine = turn; var pieces = Pieces(id, text); var before = worker;
+        worker = new System.Threading.Thread(() => { try { if (before != null) before.Join(); Run(folder, pieces, mine, hold, seconds); } catch (Exception) { } });
         worker.IsBackground = true; worker.Start();
     }
     static void Run(string folder, byte[][] pieces, int mine, int hold, int seconds) {
@@ -176,10 +178,20 @@ public static class GuidedAir {
         int side = File.Exists(clock[0]) ? 0 : 1; var until = DateTime.UtcNow.AddSeconds(seconds);
         while (turn == mine && DateTime.UtcNow < until) {
             foreach (var p in pieces) {
-                if (turn != mine) return;
-                Put(clock[side], false);
-                for (int i = 0; i < Bits; i++) { bool on = (p[i / 8] >> (7 - i % 8) & 1) == 1; if (on != there[i]) { Put(names[i], on); there[i] = on; } }
-                side = 1 - side; Put(clock[side], true);
+                if (turn != mine || DateTime.UtcNow > until) return;
+                // Nothing counts until every file is right: a busy one is tried again before the clock says the piece is ready.
+                while (!(Put(clock[0], false) & Put(clock[1], false))) if (turn != mine || DateTime.UtcNow > until) return;
+                for (int wrong = 1; wrong > 0; ) {
+                    wrong = 0;
+                    for (int i = 0; i < Bits; i++) {
+                        bool on = (p[i / 8] >> (7 - i % 8) & 1) == 1;
+                        if (on == there[i]) continue;
+                        if (turn != mine || DateTime.UtcNow > until) return;
+                        if (Put(names[i], on)) there[i] = on; else wrong++;
+                    }
+                }
+                side = 1 - side;
+                while (!Put(clock[side], true)) if (turn != mine || DateTime.UtcNow > until) return;
                 for (int w = 0; w < hold && turn == mine; w += 20) System.Threading.Thread.Sleep(20);
             }
         }
@@ -295,7 +307,7 @@ function Raise($rel) {
 }
 # The game only knows files that were in place when it started.
 function TooLate {
-    if ($script:running -and $state.armed -ne $script:running -and (Test-Path $Parked)) { Say 'WoW was started before GuidedAI was ready. Close WoW and start it again to use it.' Yellow }
+    if ($script:running -and $state.armed -ne $script:running -and (Test-Path (Join-Path $Parked 'ctl'))) { Say 'WoW was started before GuidedAI was ready. Close WoW and start it again to use it.' Yellow }
 }
 function Arm {
     [GuidedAir]::Stop()
@@ -497,6 +509,8 @@ function Handle($m) {
     [GuidedAir]::Stop()
     Publish
     Signal 'ack' $m.Id
+    # Numbers go round. Those half a round ahead are made free again.
+    foreach ($n in 145..155) { foreach ($kind in 'ack', 'sig') { try { [IO.File]::Delete((Join-Path $Box ('{0}\{1:000}.wav' -f $kind, (($m.Id + $n - 1) % $Signals + 1)))) } catch { } } }
     $script:linked = $script:running
     if ($f[2] -in 'hello', 'check') { $answer.agent = ''; $answer.failed = $false; Tell; Say 'Connected to the game.' Green; return }
     Say "You: $($f[5])" White
@@ -561,7 +575,7 @@ function Step {
     } catch { Say "Something went wrong: $($_.Exception.Message)" Yellow }
 }
 # ---- the Set up Claude button. Anthropic's installer and sign-in run in a window of their own.
-$script:setting = $null
+$script:setting = $script:asking = $null
 function Start-Setup {
     if ($script:setting -and -not $script:setting.HasExited) { return }
     $list = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $PSScriptRoot 'setup-claude.ps1') + '"'
@@ -575,7 +589,12 @@ function CheckSetup {
     if (-not $script:setting -or (Get-Date) -lt $script:nextSetup) { return }
     $over = $script:setting.HasExited
     $script:nextSetup = (Get-Date).AddSeconds(5)
-    if ($over -or (FindClaude)) { CheckAgents }
+    # Asked beside the window, so nothing waits for it.
+    $ask = $script:asking
+    if ($ask -and -not $ask.p.HasExited -and -not $over) { if (((Get-Date) - $ask.at).TotalSeconds -gt 20) { try { $ask.p.Kill() } catch { }; $script:asking = $null }; return }
+    if ($ask) { $script:asking = $null }
+    if ($over -or ($ask -and $ask.p.ExitCode -eq 0 -and $ask.out.Wait(1000) -and $ask.out.Result -match '"loggedIn":\s*true')) { CheckAgents }
+    elseif ($exe = FindClaude) { try { $p = Launch $exe @('auth', 'status') $Data; $p.StandardInput.Close(); $script:asking = @{ p = $p; at = Get-Date; out = $p.StandardOutput.ReadToEndAsync(); err = $p.StandardError.ReadToEndAsync() } } catch { }; return }
     if ($have.claude -eq 'ready') { $script:setting = $null; Say 'Claude is ready.' Green }
     elseif ($over) { $script:setting = $null; Say "Claude isn't ready yet. Press the button to try again." Yellow }
 }

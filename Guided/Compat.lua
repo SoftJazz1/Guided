@@ -107,6 +107,7 @@ function API.QuestLog()
                 objectives = call("C_QuestLog.GetQuestObjectives", info.questID) or {},
                 ready = call("C_QuestLog.ReadyForTurnIn", info.questID) == true
                     or call("C_QuestLog.IsComplete", info.questID) == true,
+                failed = call("C_QuestLog.IsFailed", info.questID) == true,
             }
         end
     end

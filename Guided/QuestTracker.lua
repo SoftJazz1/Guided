@@ -1,7 +1,7 @@
 -- The player's quest log and history. A quest leaving the log never counts as finished by itself.
 local _, G = ...
 local API = G.API
-local Tracker = { log = {}, count = 0, completed = {}, abandoned = {}, sessionDone = 0 }
+local Tracker = { log = {}, count = 0, completed = {}, abandoned = {}, failed = {}, sessionDone = 0 }
 G.Tracker = Tracker
 
 -- How many quests the log holds: the game says 40 on Forever.
@@ -21,6 +21,12 @@ function Tracker.Update()
         -- Delivery quests have nothing to count: they can be handed in straight away.
         -- But if the game lists no goals for a quest that has some, they just haven't loaded yet.
         quest.ready = quest.ready or open == 0 and (#quest.objectives > 0 or not G.Data.HasGoals(quest.id))
+        -- Out of time, or the one to protect died: nobody takes it any more.
+        if quest.failed then
+            quest.ready = false
+            if not Tracker.failed[quest.id] then G.Print(("“%s” failed. Abandon it, and I'll suggest it again."):format(quest.title or "A quest")) end
+        end
+        Tracker.failed[quest.id] = quest.failed or nil
         log[quest.id], count = quest, count + 1
         Tracker.abandoned[quest.id] = nil
     end

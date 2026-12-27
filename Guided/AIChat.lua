@@ -197,6 +197,7 @@ local STEPS = { "In the game folder, open Interface, AddOns, Guided, GuidedAI an
     "No Claude yet? Press “Set up Claude” in its window. It needs a paid Claude plan. For GPT, install Codex (openai.com/codex) and sign in.", "Quit the game completely and start it again." }
 
 local function body(flow)
+    if not Link.Installed() and Link.Silent() then return flow:Text({ text = WRONG.sound, color = "warning" }) end
     if not Link.Installed() then
         flow:Text({ text = "Ask your own Claude or GPT about your quests, right here. To set it up once:", color = "soft" })
         for i, words in ipairs(STEPS) do

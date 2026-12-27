@@ -115,10 +115,12 @@ local function listen(job)
     if not air then air = { parts = {}, count = 0 } job.air = air end
     if not air.at then
         local clock = plays("clk\\0") and 0 or plays("clk\\1") and 1 or nil
-        if not clock or clock == air.clock then return end
-        air.clock, air.at, air.bytes, air.held = clock, 0, {}, 0
+        -- The same clock again after a while is a later piece: at a few frames a second the change in between goes unseen.
+        if not clock or clock == air.clock and GetTime() - air.since < 0.6 then return end
+        air.clock, air.since, air.at, air.bytes, air.held = clock, GetTime(), 0, {}, 0
     end
-    for _ = 1, (API.Call("GetFramerate") or 60) < 45 and 256 or 128 do
+    -- A piece is there for 0.3 seconds. Slower games read more of it per frame, down to all at once.
+    for _ = 1, math.ceil(BITS / math.max(1, math.min(8, math.floor((API.Call("GetFramerate") or 60) * 0.2)))) do
         air.held = air.held * 2 + (plays(("bit\\%04d"):format(air.at)) and 1 or 0)
         air.at = air.at + 1
         if air.at % 8 == 0 then air.bytes[#air.bytes + 1], air.held = air.held, 0 end

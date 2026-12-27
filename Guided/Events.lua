@@ -96,7 +96,7 @@ function on.HEARTHSTONE_BOUND() C_Timer.After(0.5, function() G.Safe("home", G.T
 function on.TRAINER_SHOW() G.char.trainedAt = State.level G.Fire("REFRESH", "trainer") end
 function on.PLAYER_REGEN_DISABLED() G.Targets.FightStarts() Main.inCombat = true G.Safe("object arrow", G.Tags.Fight) if G.settings.hideInCombat then Main.UpdateVisibility() end end
 function on.PLAYER_REGEN_ENABLED() Main.inCombat = false G.Safe("game tracker", API.UpdateGameTracker) G.Safe("sparkles", G.Tags.KeepSparkle) G.Tags.Near() if G.settings.hideInCombat then Main.UpdateVisibility() end G.Fire("REFRESH", "fight over") end
-for _, name in ipairs({ "QUEST_LOG_UPDATE", "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_UPDATE_RESTING", "MERCHANT_CLOSED", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS" }) do
+for _, name in ipairs({ "QUEST_LOG_UPDATE", "UPDATE_FACTION", "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_UPDATE_RESTING", "MERCHANT_CLOSED", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS" }) do
     on[name] = function() G.Fire("REFRESH", name) end
 end
 
