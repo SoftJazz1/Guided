@@ -801,6 +801,8 @@ function Engine.Blocks(step) return step.quest and step.type ~= "turnin" and Dat
 function Engine.ComesBack(step) return step.type == "accept" and G.Tasks[step.quest] ~= nil and G.Tasks[step.quest].comes ~= nil end
 local AGAIN, NEAR_AGAIN = 600, 400 -- seconds, and yards from the place
 local function bringBack()
+    -- Skipped because nobody offered it yet: it returns once the quest before it is handed in.
+    for id, before in pairs(Data.Needs) do if G.char.skipped["accept:" .. id] and not Tracker.IsDone(before) and not Data.early[id] then G.char.skipped["accept:" .. id] = nil end end
     for id, task in pairs(G.Tasks) do
         local key = task.comes and "accept:" .. id
         local since = key and G.char.skipped[key]
@@ -936,7 +938,14 @@ function Engine.CanTellMissing(step)
 end
 -- Somebody offers it, so it is there after all.
 function Engine.Offered(id)
-    if not (id and G.char.unavailable[id]) then return end
+    if not id then return end
+    -- Someone does offer it, so what NEEDS says doesn't hold for this player.
+    local early = Data.Needs[id] and not Data.early[id] and not Tracker.IsDone(Data.Needs[id])
+    if early then
+        Data.early[id] = true
+        if Data.quests[id] then Data.quests[id].any = nil end
+    end
+    if not (early or G.char.unavailable[id]) then return end
     G.char.unavailable[id] = nil
     Engine.Rethink("quest is there after all")
 end

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.4 (beta)
+
+### Fixed
+- **Barkskin Burrow** (Mount Hyjal): Guided sent you to Elder Mistpaw, Elder Pinespeaker and Fennar Mossmane before they had quests for you. The route now does the burrow's own chain first, from Balance Through Strength to Meet the Elders, and that part is in a new order. If you skipped those quests, they come back by themselves.
+
+### Known limits
+- When exactly each of these quests opens isn't recorded anywhere, so this follows what a player saw and what guides describe. If someone offers one earlier, Guided notices.
+
 ## 1.6.3 (beta)
 
 ### Added

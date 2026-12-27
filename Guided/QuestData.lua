@@ -3,6 +3,7 @@ local _, G = ...
 local API, State = G.API, G.State
 local Data = { status = "loading", quests = {}, list = {}, byMap = {}, followups = {} }
 G.Data = Data
+Data.early = {} -- offered by someone although NEEDS says otherwise
 
 local DB, areaToMap, dungeons, raceMask, xpRows, typicalXP
 local loadLua = loadstring or load
@@ -152,6 +153,11 @@ end
 -- Quests that only send the player to someone, and are no longer offered once that person's quest is taken. These are missing
 -- from QuestieDB. Fine Feathered Friend leads to Notation, Notation, Notation: seen in game (2026-12-26) and on warcraft.wiki.gg.
 local LEADS = { [95766] = 95317 }
+-- Quests the game holds back although QuestieDB lists nothing before them, and the quest that has to be handed in first.
+-- Barkskin Burrow (Hyjal): seen in game that the elders and Fennar offer nothing at first. The burrow's own chain leads to them.
+local NEEDS = { [95107] = 91697, [93832] = 91697, [93833] = 91697, [95108] = 91697, [96666] = 91697, [94504] = 91697,
+    [93830] = 92111, [93828] = 92111, [93834] = 92111 }
+Data.Needs = NEEDS
 -- Quests that start for everyone at the moment one player accepts: escorts, defenses, scenes. Whoever isn't quick misses out.
 -- The game marks its older ones ("party accept"). Forever's own quests don't carry the mark, so these are picked by hand.
 local TOGETHER, PARTY_ACCEPT = {}, 2
@@ -196,7 +202,7 @@ local function build(id, hidden, chained)
     return {
         id = id, name = name, level = Q.questLevel(id) or 0, required = Q.requiredLevel(id) or 0,
         maxLevel = Q.requiredMaxLevel(id) or 0, class = classes ~= 0, start = start, map = start and start.map, item = item or nil,
-        any = Q.preQuestSingle(id), all = Q.preQuestGroup(id), exclusive = Q.exclusiveTo(id),
+        any = NEEDS[id] and not Data.early[id] and { NEEDS[id] } or Q.preQuestSingle(id), all = Q.preQuestGroup(id), exclusive = Q.exclusiveTo(id),
         next = Q.nextQuestInChain(id) or 0, parent = Q.parentQuest(id) or 0,
         leadsTo = LEADS[id] or Q.breadcrumbForQuestId(id) or 0, untilDone = Q.availableUntilCompleted(id) or 0,
         startingWith = Q.availableStartingWith(id) or 0, blockedBy = Q.disabledByQuest(id) or 0,

@@ -17,16 +17,17 @@ G.AllianceChapter({
         # Back to the foothills
         92009o 92009t 92011a 93773t 96930a 92171a 96930t 91881a 96931a 92094t
         # Barkskin Burrow and the west camp
-        92702a 92702o 95107a 93832a 93833a 95108a 93830a 93952a 93952o 93833o 93830o 95107o 95108o 90865a
-        92449a 93832o 90865o 92449o 92449t 90750a 91881t 96674a 96674o 95027a 90750o 90750t 95218a 96674t
-        95218t 90865t 93952t 92111a 93828a 93828o 93834a 92111t 93831a 93834o 95107t 93831o 93833t 96666a
-        93831t 91697a 91697o 95108t 94504a 91697t 93826a 93832t 93825a 93827a 93830t 95273a 93828t 93834t
-        95027o 92702t 92064a 92064o 92064t 96559a 96559t 93383a 93383o 93383t
+        92702a 92702o 93952a 93952o 93952t 92111a 92111t 93831a 92702t 93831o 93831t 91697a 91697o 91697t
+        93832a 93826a 93833a 95108a 93830a 93828a 93828o 93825a 93825o 93833o 93830o 93826o 90865a 92449a
+        90865o 93832o 92449o 91881t 92449t 90750a 96674a 96674o 90750o 95027a 90750t 95218a 96674t 95218t
+        90865t 93827a 93828t 93830t 95273a 93834a 93834o 93834t 95107a 93832t 93826t 93833t 92064a 92064o
+        92064t 96559a 96559t 93383a 93383o 93383t
         # Above the burrow
-        95273o 93826o 96979a 93615a 93827o 96931t 96978a 96939a 96979o 92015a 92015o 92015t 92014a 92014o
-        92014t 96992a 93615o 96979t 96991a 91698a 91698o
+        95273o 91698a 96979a 93615a 91698o 93615o 92015a 92015o 92015t 92014a 92014o 92014t 96992a 96931t
+        96978a 96939a 96979o 93827o 96979t 96991a
         # Last visit to the burrow
-        91698t 91696a 91696o 91696t 93825o 93827t 95273t 93825t 93826t 96666t 94504t
+        91698t 91696a 95107o 95108o 91696o 91696t 93827t 95273t 93825t 96666a 95107t 94504a 95108t 94504t
+        96666t 95027o
         # The western battlefields
         92100a 92591a 92100t 96550a 96550o 96550t 90702a 96939t 96957a 96957o 92591o 90702o 90702t 92591t
         91688a 94832a 94832t 96077a 95027t 92317a 96957t 92317o 93615t 96978t 93617a 93617o 93617t 96992o
@@ -70,7 +71,7 @@ G.AllianceChapter({
         ["95320a"] = "The crow and Felflick give a long run of quests in one small area.",
         ["96321a"] = "This opens the main story of the zone, which unlocks quests all the way to the summit.",
         ["92612t"] = "The story runs through Moonglade. The parts from Everlook fit into the same trip.",
-        ["92702a"] = "The furbolgs share one burrow, so take everything they offer before heading out.",
+        ["92702a"] = "Brerufa comes first. The burrow's elders only have work for you after “Meet the Elders”.",
         ["94504a"] = "This finishes by itself while you help the burrow.",
         ["96666a"] = "This finishes by itself while you help the burrow.",
         ["92593a"] = "Two errands lead to the same pair of towers.",
