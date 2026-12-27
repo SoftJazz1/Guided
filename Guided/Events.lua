@@ -77,6 +77,7 @@ function on.PLAYER_DEAD()
 end
 on.GOSSIP_SHOW, on.GOSSIP_CLOSED, on.QUEST_GREETING = G.Auto.Opened, G.Auto.Closed, G.Auto.Greeting
 on.QUEST_DETAIL, on.QUEST_PROGRESS, on.QUEST_COMPLETE = G.Auto.Offer, G.Auto.Progress, G.Auto.Reward
+on.QUEST_FINISHED = G.Auto.Finished
 local function flightMaster()
     State.Update()
     G.Safe("flights", G.Travel.LearnFlights)

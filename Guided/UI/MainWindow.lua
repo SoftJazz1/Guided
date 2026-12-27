@@ -79,7 +79,7 @@ local function card(flow, step, reviewing)
     -- The big arrow has its own window. The little one stands in when that is turned off.
     arrow = not reviewing and not G.settings.arrow and flow:Icon("arrow", 16, "accent", flow.box.width - 16, -line / 2 - 8) or nil
     flow:Gap(8)
-    flow:Text({ text = step.title, size = Style.size.objective, weight = "bold" })
+    flow:Text({ text = step.title, size = Style.size.objective, weight = "bold", tip = Text.Hover(step.quest) })
     flow:Gap(7)
     local part = G.Journeys.Tag(step.quest)
     if part then
@@ -101,7 +101,7 @@ local function card(flow, step, reviewing)
     -- The short window names the quest, and leaves out words that only repeat the title.
     local words = Text.For(step, G.settings.detail)
     if not extras() and step.type == "objective" then
-        if step.questName ~= step.title then flow:Text({ text = "Quest: " .. step.questName, size = Style.size.small, color = "muted" }) flow:Gap(5) end
+        if step.questName ~= step.title then flow:Text({ text = "Quest: " .. step.questName, size = Style.size.small, color = "muted", tip = Text.Hover(step.quest) }) flow:Gap(5) end
         if words == step.title .. "." then words = "" end
     end
     if words ~= "" then flow:Text({ text = words, color = "soft" }) end
@@ -188,7 +188,7 @@ end
 -- Skipping something other quests depend on gets a gentle check first.
 function Main.TrySkip()
     local step = Engine.Shown()
-    local blocks = step and Engine.Blocks(step) or 0
+    local blocks = step and not Engine.ComesBack(step) and Engine.Blocks(step) or 0
     if blocks > 0 and not Engine.reviewing then Main.view = "skip" Main.Draw() else Engine.Forward() end
 end
 
@@ -276,7 +276,7 @@ function views.step(flow)
         for _, other in ipairs(step.nearby) do
             flow:Gap(6)
             flow:Icon(Main.IconFor(other), 13, "soft", 0, 1)
-            flow:Text({ text = other.title .. (other.part and Style.Hex("warning") .. "  " .. other.part .. "|r" or ""), size = Style.size.small, color = "soft", indent = 21 })
+            flow:Text({ text = other.title .. (other.part and Style.Hex("warning") .. "  " .. other.part .. "|r" or ""), size = Style.size.small, color = "soft", indent = 21, tip = Text.Hover(other.quest) })
         end
         flow:Close()
     end
@@ -535,7 +535,7 @@ function views.setup(flow)
     question("Want extra help on screen?", { { "Yes, show help", true }, { "Keep it simple", false } }, G.settings.tips, function(v) G.settings.tips = v end)
     question("Who are you playing with?", { { "On my own", false }, { "With someone", true } }, G.char.prefs.group, function(v) G.char.prefs.group = v end)
     question("How big should the arrow be?", G.Arrow.sizes, G.settings.arrowSize, function(v) G.settings.arrow, G.settings.arrowSize = true, v end)
-    question("Should I accept quests for you?", { { "No, I'll do it", false }, { "Yes, accept them", true } }, G.settings.autoAccept, function(v) G.settings.autoAccept = v end)
+    question("Should I accept the quests I suggest for you?", { { "No, I'll do it", false }, { "Yes, accept them", true } }, G.settings.autoAccept, function(v) G.settings.autoAccept = v end)
     question("Hide the game's own quest list?", { { "No, keep it", false }, { "Yes, hide it", true } }, G.settings.hideTracker, function(v) G.settings.hideTracker = v API.UpdateGameTracker() G.MapPins.Draw() end)
     question("Is this text easy to read?", { { "Yes", 1 }, { "Make it bigger", 1.2 } }, G.settings.text, function(v) G.settings.text = v end)
     flow:Buttons({ { text = "Show me what to do", kind = "primary", action = function() G.char.setup = true Main.view = "step" Engine.Rethink("setup") end } })
@@ -722,10 +722,10 @@ function Main.Draw()
             { text = "Next", icon = "chevron_right", kind = "quiet", off = not reviewing and not quest, tip = reviewing and "Go forward" or "Skip to something else for now", action = Main.TrySkip },
         })
         if G.settings.layerSwap and G.char.setup then
-            local words, text, tone = G.Layers.View()
+            local words, text, tone, about = G.Layers.View()
             foot:Gap(8)
             foot:Buttons({ { text = words, tip = "Asks for an invite from another layer, then leaves the group by itself", action = G.Layers.Click } })
-            if text then foot:Gap(7) foot:Text({ text = text, size = Style.size.small, color = tone, align = "CENTER" }) end
+            if text then foot:Gap(7) foot:Text({ text = text, size = Style.size.small, color = tone, align = "CENTER", tip = about }) end
         end
     elseif view == "lost" or view == "choices" or view == "pick" then
         foot:Buttons({ { text = "Back to my step", icon = "chevron_left", kind = view == "lost" and "help" or "normal", action = go("step") } })

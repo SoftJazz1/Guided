@@ -128,6 +128,8 @@ local function tooltip(pin)
     local last
     for _, spot in ipairs(pin.spots) do
         if spot.title ~= last then GameTooltip:AddLine(spot.title or "Quest", 1, 1, 1) end
+        local about = spot.title ~= last and G.StepText.Hover(spot.quest)
+        if about then GameTooltip:AddLine(about, 0.95, 0.72, 0.35, true) end
         last = spot.title
         if spot.note and spot.note ~= spot.title then GameTooltip:AddLine(spot.note, 0.64, 0.67, 0.73, true) end
     end

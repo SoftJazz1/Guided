@@ -1,4 +1,4 @@
--- Optional: accepts quests and hands in finished ones while you talk to someone. Both are off until
+-- Optional: accepts the quests Guided suggests and hands in finished ones while you talk to someone. Both are off until
 -- the player turns them on in Settings, and holding Shift leaves everything to the player.
 -- It never picks between rewards, never spends money, and never confirms a player-versus-player quest.
 local _, G = ...
@@ -44,8 +44,9 @@ function Auto.Opened() open = true Auto.Gossip() end
 function Auto.Closed() open = false end
 
 local function worthTaking(id, trivial, repeatable)
-    if trivial or repeatable or not id or id == 0 then return false end
-    if not (G.Data.status == "ready" and G.Data.quests[id]) then return true end
+    if repeatable or not id or id == 0 or not G.Engine.Suggests(id) then return false end
+    if G.Engine.step.quest == id then return true end
+    if trivial then return false end
     if G.Dungeons.Wants(id) or G.Journeys.Wants(id) then return true end
     local needs = G.Data.Demands(id)
     if needs.dungeon and not G.char.prefs.dungeons then return false end
@@ -87,16 +88,25 @@ function Auto.Greeting()
     end
 end
 
+local offered -- a quest on screen that wasn't suggested, at least not yet
 function Auto.Offer()
-    open = false
+    open, offered = false, nil
     G.Engine.Offered(GetQuestID())
     if not wants("autoAccept") or QuestFlagsPVP() then return end
     -- Quests shared by another player are accepted only while you're in a group.
     if UnitIsPlayer("questnpc") and not IsInGroup() then return end
+    if not worthTaking(GetQuestID()) then offered = GetQuestID() return end
     soon(GetQuestID(), function()
         if QuestGetAutoAccept() then AcknowledgeAutoAcceptQuest() else AcceptQuest() end
     end)
 end
+
+function Auto.Finished() offered = nil end
+-- Guided moved on while the window was open, for example to the next quest of the same person.
+G.On("STEP", function()
+    if not (G.char and wants("autoAccept")) then return end
+    if open then Auto.Gossip() elseif offered and GetQuestID() == offered then Auto.Offer() end
+end)
 
 local function free()
     return (GetQuestMoneyToGet() or 0) == 0

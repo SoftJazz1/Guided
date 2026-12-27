@@ -563,9 +563,12 @@ end
 -- Who runs the flight point at a spot, once the zone has been read. Their title says so in the database.
 function Data.FlightMaster(map, x, y)
     Data.Creatures(map)
+    local best, least = nil, 9
     for _, who in ipairs(masters[map] or {}) do
-        if (who.x - x) ^ 2 + (who.y - y) ^ 2 < 9 then return who.name end
+        local away = (who.x - x) ^ 2 + (who.y - y) ^ 2
+        if away < least and (not who.side or who.side:find(State.faction == "Horde" and "H" or "A")) then best, least = who.name, away end
     end
+    return best
 end
 function Data.Creatures(map)
     if Data.status ~= "ready" or not map then return end
@@ -585,7 +588,7 @@ function Data.Creatures(map)
         local title = DB.Npc.subName(id)
         if title and (title:find("^Flight M") or title:find("Gryphon Master") or title:find("Hippogryph Master") or title:find("Wind Rider Master") or title:find("Bat Handler")) then
             masters[map] = masters[map] or {}
-            table.insert(masters[map], { name = DB.Npc.name(id), x = spots[1][1], y = spots[1][2] })
+            table.insert(masters[map], { name = DB.Npc.name(id), side = DB.Npc.friendlyToFaction(id), x = spots[1][1], y = spots[1][2] })
         end
         if title and title == trainerTitle() and (DB.Npc.friendlyToFaction(id) or ""):find(State.faction == "Horde" and "H" or "A") then
             trainers[map] = trainers[map] or {}

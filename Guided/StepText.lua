@@ -113,6 +113,12 @@ function make.finished() return "There are no more quests here that suit your le
 function make.data() return "Guided can still follow the quests in your log, but it needs the free QuestieDB addon to know where things are and what comes next. Install QuestieDB from CurseForge, then restart the game." end
 function make.loading() return "Looking at your level and the quests you've already done. This takes a few seconds." end
 
+-- Background on a quest, for when the mouse is on it.
+function Text.Hover(quest)
+    local task = quest and G.Tasks[quest]
+    return task and task.hover or nil
+end
+
 function Text.For(step, detail)
     local words = make[step.type](step, detail)
     if (step.groupQuests or 0) >= 3 and not step.hunting then
@@ -125,6 +131,7 @@ function Text.For(step, detail)
         if task and task.tip and words ~= task.tip then words = words .. "\n" .. task.tip end
         if step.place.rough then words = words .. " Marker is approximate." end
     end
+    if step.type == "accept" and G.Tasks[step.quest] and G.Tasks[step.quest].comes then words = words .. "\n" .. G.Tasks[step.quest].comes end
     if step.note then words = words .. "\n" .. step.note end
     if step.quest and G.Nav.IsFar() then
         local zone = API.MapName(step.place.map) or "another zone"

@@ -82,13 +82,14 @@ end
 
 -- Flight points on a map the player still has to visit. The game says which are undiscovered. A written route can
 -- also list its own ({ x, y, step it belongs before }), used when the game doesn't mention them.
+-- Towns such as Everlook have one for each side, under the same name.
+local function ours(node) return (node.faction or 0) == 0 or node.faction == (State.faction == "Horde" and 1 or 2) end
 local function near(a, b) return (a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 < 9 end
 function Travel.NewStops(map, guide)
     local out, all = {}, {}
-    local side = State.faction == "Horde" and 1 or 2
     for _, node in ipairs(API.Call("C_TaxiMap.GetTaxiNodesForMap", map) or {}) do
         local x, y = node.position and node.position.x, node.position and node.position.y
-        if x and x >= 0 and x <= 1 and y >= 0 and y <= 1 and ((node.faction or 0) == 0 or node.faction == side) then
+        if x and x >= 0 and x <= 1 and y >= 0 and y <= 1 and ours(node) then
             local stop = { x = x * 100, y = y * 100, stop = node.name, open = node.isUndiscovered and G.char.flights[node.name] ~= "known" }
             all[#all + 1] = stop
             if stop.open then out[#out + 1] = stop end
@@ -140,7 +141,7 @@ function Travel.FlightOn(map, close)
     local best, least
     for _, node in ipairs(API.Call("C_TaxiMap.GetTaxiNodesForMap", map) or {}) do
         local x, y = node.position and node.position.x, node.position and node.position.y
-        if x and x >= 0 and x <= 1 and y >= 0 and y <= 1 and G.char.flights[node.name] == "known" and not node.isUndiscovered and not overBorder(node.name, map) then
+        if x and x >= 0 and x <= 1 and y >= 0 and y <= 1 and ours(node) and G.char.flights[node.name] == "known" and not node.isUndiscovered and not overBorder(node.name, map) then
             local stop = { name = node.name, map = map, x = x * 100, y = y * 100 }
             local yards = apart(stop, close) or 1e6
             if not best or yards < least then best, least = stop, yards end

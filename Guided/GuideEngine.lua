@@ -207,6 +207,13 @@ end
 -- Keeps a long written route walkable when the player isn't exactly on it.
 local function settle(list, guide)
     if not (guide and guide.chapter) then return end
+    if guide.whole then
+        -- Finish the zone you're in, then go to the next one. Inside a zone the written order counts.
+        local here = false
+        for _, action in ipairs(list) do if action.position and action.place.map == State.map then here = true break end end
+        for _, action in ipairs(list) do if here and action.position and action.place.map ~= State.map then action.score = action.score - 160 end end
+        return
+    end
     local last, first = G.char.reached and G.char.reached[guide.id], nil
     for _, action in ipairs(list) do
         if action.position then
@@ -426,7 +433,7 @@ local function dress(step)
             if #step.nearby < 2 and other.key ~= step.key and other.place.x and n and enough(other) and not other.group then
                 local c2, n2, w2 = API.World(other.place.map, other.place.x, other.place.y)
                 if c2 == c and n2 and (n - n2) ^ 2 + (w - w2) ^ 2 < 120 ^ 2 then
-                    step.nearby[#step.nearby + 1] = { title = other.type == "accept" and ("Pick up “%s”"):format(other.questName) or other.type == "turnin" and ("Hand in “%s”"):format(other.questName) or titles[other.type](other), type = other.type, key = other.key, part = G.Journeys.Tag(other.quest, true) }
+                    step.nearby[#step.nearby + 1] = { title = other.type == "accept" and ("Pick up “%s”"):format(other.questName) or other.type == "turnin" and ("Hand in “%s”"):format(other.questName) or titles[other.type](other), type = other.type, key = other.key, quest = other.quest, part = G.Journeys.Tag(other.quest, true) }
                 end
             end
         end
@@ -716,6 +723,7 @@ function Engine.Refresh(reason)
     Tracker.Update()
     G.Safe("drop rate", G.Stats.Count)
     local before = Engine.step
+    Engine.BringBack()
     Engine.options = Engine.Gather()
     if #Engine.options == 0 and next(G.char.skipped) then Engine.onlySkipped = #Engine.Gather(true) > 0 else Engine.onlySkipped = false end
     local step = choose()
@@ -771,11 +779,27 @@ function Engine.Rethink(reason) Engine.rethink, Engine.forced, Engine.backTo = t
 -- Quests that can't be started if this one is left out.
 function Engine.Blocks(step) return step.quest and step.type ~= "turnin" and Data.followups[step.quest] or 0 end
 
+-- Quests that are only offered now and then are put off, not skipped for good.
+function Engine.ComesBack(step) return step.type == "accept" and G.Tasks[step.quest] ~= nil and G.Tasks[step.quest].comes ~= nil end
+local AGAIN, NEAR_AGAIN = 600, 400 -- seconds, and yards from the place
+local function bringBack()
+    for id, task in pairs(G.Tasks) do
+        local key = task.comes and "accept:" .. id
+        local since = key and G.char.skipped[key]
+        if since and (type(since) ~= "number" or time() - since >= AGAIN) then
+            local quest = Data.status == "ready" and Data.Record(id)
+            local yards = quest and quest.start and State.DistanceTo(quest.start)
+            if yards and yards <= NEAR_AGAIN then G.char.skipped[key] = nil end
+        end
+    end
+end
+Engine.BringBack = bringBack
+
 function Engine.Skip()
     local step = Engine.step
     if step and step.type == "spot" then return Engine.EndSpot() end
     if not (step and (step.quest or step.type == "flight" or step.type == "home")) then return end
-    G.char.skipped[step.key] = true
+    G.char.skipped[step.key] = Engine.ComesBack(step) and time() or true
     if step.quest then
         if G.char.following == step.quest then G.char.following = nil end
         table.insert(Engine.history, step)
@@ -842,6 +866,19 @@ function Engine.Follow(id, pickup)
     Engine.reviewing, Engine.forced, Engine.backTo, G.char.following = nil, nil, nil, id
     Engine.Refresh("you picked it")
 end
+-- Whether Guided wants the player to take this quest now: the current step, one listed next to it, one the player follows,
+-- part of the journey or dungeon trip under way, or on the written route being followed.
+function Engine.Suggests(id)
+    local step, key = Engine.step, "accept:" .. tostring(id)
+    if not (id and step) or Data.status ~= "ready" then return false end
+    if step.key == key or G.char.following == id then return true end
+    if G.char.skipped[key] or G.char.unavailable[id] then return false end
+    if G.Dungeons.Wants(id) or G.Journeys.Wants(id) then return true end
+    for _, other in ipairs(step.nearby or {}) do if other.key == key then return true end end
+    if step.journey or step.trip or G.char.following then return false end
+    local guide = step.guide or Engine.GuideFor(G.char.route or State.map)
+    return guide ~= nil and guideIndex(guide)[key] ~= nil
+end
 function Engine.Hunt()
     G.char.following, G.char.spot, Engine.forced, Engine.reviewing = nil, nil, nil, nil
     G.char.hunt = { map = State.map, goal = State.level + 1 }
@@ -868,7 +905,11 @@ function Engine.Pickable()
 end
 function Engine.MarkDone(id) G.char.manual[id] = true Engine.Rethink("marked finished") end
 function Engine.MarkNotDone(id) G.char.manual[id] = nil Engine.Rethink("marked not finished") end
-function Engine.MarkMissing(id) if G.char.following == id then G.char.following = nil end G.char.unavailable[id] = true Engine.Rethink("quest not there") end
+function Engine.MarkMissing(id)
+    if G.char.following == id then G.char.following = nil end
+    if Engine.ComesBack({ type = "accept", quest = id }) then G.char.skipped["accept:" .. id] = time() else G.char.unavailable[id] = true end
+    Engine.Rethink("quest not there")
+end
 -- Only someone standing at the spot can tell that a quest isn't there.
 function Engine.CanTellMissing(step)
     if not (step and step.place and step.place.x) then return true end

@@ -6,9 +6,17 @@
 --   waits           finishes by itself while doing other things, so nobody is sent off to "do" it
 --   grind           a long reputation grind, so it's never suggested
 --   tip             shown on the goal
+--   hover           shown when the mouse is on the quest in the window or on its map pin
+--   comes           only offered now and then: this line is shown on the pick-up. Next puts the quest off, and it comes
+--                   back once the player is near the place again
 local _, G = ...
 local HYJAL = 2482
 G.Tasks = {
+    -- Patrol and ambush: All The Things and TrinityCore's Classic scripts. Times are from the scripts, so "about".
+    [215] = { comes = "Only offered during his patrol, about every 15 minutes: he walks down the road and two agents attack him. Save him, then talk to him within 2 minutes.\nNot patrolling? Click Next. This comes back when you're near the camp again." },
+    -- Quest text and objectives: QuestieDB and warcraft.wiki.gg.
+    [97329] = { hover = "Zimmix is locked in a cage. The trolls around him drop the key.\nNext, he offers an escort quest." },
+    [97331] = { hover = "Escort quest: you walk Zimmix out of the ruins. Clear the way and be ready before you accept." },
     [273] = { { 50.7, 69.2, "Huldar, Miran and Saean" }, map = 1432, tip = "Walk up to them on the road." },
     [1382] = { { 68.7, 83.0, "the Magram centaurs" }, map = 1443, rough = true, tip = "Kill Magram until the Gelkis are Friendly." },
     [1367] = { { 37.8, 87.3, "the Gelkis centaurs" }, map = 1443, rough = true, grind = true, tip = "Kill Gelkis until the Magram are Friendly." },

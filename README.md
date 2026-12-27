@@ -45,10 +45,10 @@ Close the game fully before you update, too. A `/reload` doesn't load new files.
 - **Flight points and town reminders:** vendor, repair, restock and train.
 - **Shopping list:** what to buy at the auction house for a journey, and for quests you can hand in right away.
 - **Red dots** on the map and minimap where quest monsters spawn.
-- **No mobs? Swap layers:** one click asks for an invite to another layer, then leaves the group again.
+- **No mobs? Swap layers:** one click asks for an invite to another layer, then leaves the group again. It also shows which layer you're on.
 - **Hunting facts:** your own drop rate and a respawn timer, measured while you play.
 - **Update notices** when someone in your guild or group has a newer version.
-- **Optional extras**, off at first: auto-accept, auto-hand-in, glowing quest goals and nameplate tags. Guided never picks a reward for you.
+- **Optional extras**, off at first: auto-accept for the quests Guided suggests, auto-hand-in, glowing quest goals and nameplate tags. Guided never picks a reward for you.
 - **Readable:** compact mode, text sizes, high contrast and three amounts of text.
 
 ## GuidedAI (optional, Windows)

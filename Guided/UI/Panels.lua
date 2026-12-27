@@ -348,7 +348,7 @@ function pages.Quests(flow)
     flow:Text({ text = "Do it for me", weight = "semibold" })
     flow:Gap(7)
     switches(flow, {
-        { "Accept quests", "From quest givers and from your group. Hold Shift to read one first.", s, "autoAccept" },
+        { "Accept quests", "Only the ones Guided suggests. Hold Shift to read one first.", s, "autoAccept" },
         { "Hand in quests", "Stops when there's a reward to choose.", s, "autoTurnIn" },
     })
 end
@@ -364,7 +364,7 @@ function pages.Windows(flow)
     local rows = {
         { "Arrow", "Points to your step. Drag it anywhere.", s, "arrow" },
         { "Target buttons", "Click a name to target it and mark it with a star.", s, "targets" },
-        { "Layer swap button", "“No mobs? Swap layers” at the bottom. One click asks in the public layer channel, joins who answers, and leaves again.", s, "layerSwap", G.Main.Draw },
+        { "Layer swap button", "“No mobs? Swap layers” at the bottom. One click asks players who use a layer addon, joins who answers, and leaves again.", s, "layerSwap", G.Main.Draw },
         { "Help others swap layers", "Invites Guided players from other layers who ask, while you're alone.", s, "layerHost" },
         { "Quest item buttons", "Items you need to use for a quest, one click away.", s, "questItems" },
     }

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.6.1 (beta)
+
+### Changed
+- **Jungle Secrets** (Stranglethorn): a note explains that Private Thorsen only offers it during his patrol. If you click Next, the quest comes back later when you're near the camp again.
+- **Auto-accept only takes quests Guided suggests**, no longer everything someone offers.
+- **Swap layers reaches more players:** it now also asks players in your zone who use LayerSwap or an addon that works with it. You don't need any other addon.
+- **Which layer you're on** is shown under the swap button, as a letter. Guided gives the letters itself and remembers them for two hours, so you can tell when you're back on the same one. Hover for the game's own number to compare with a friend.
+- **Where's the Key?** (Stranglethorn): hover over the quest in Guided's window or on the map for a short note about the cage, the key and the escort that follows. The Alliance route now collects the shipments in the ruins before starting the escort.
+- **Flight masters:** in towns with one for each side, such as Everlook, Guided now always points to your own.
+- **Stranglethorn & Dustwallow** (levels 32 to 41): each zone is finished before the next, starting with the one you're in. No more trip to Badlands in the middle. Pearl Diving is no longer part of the route, because it needed one.
+
+### Known limits
+- Layer swapping has worked in the game. The layer letter, the new Stranglethorn order, the hover notes, the auto-accept change and the flight master fix are only tested outside the game so far.
+
 ## 1.6.0 (beta)
 
 ### Added

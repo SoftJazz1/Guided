@@ -7,6 +7,7 @@ G.Guides = G.Guides or {}
 local ALLIANCE = { [1] = true, [3] = true, [4] = true, [7] = true, [95] = true }
 local HORDE = { [2] = true, [5] = true, [6] = true, [8] = true, [96] = true }
 --   strict             planned as one journey: chapters in order, and "L31" in the order means be level 31 before going on
+--   whole              one zone after the other: the zone the player is in is finished before the route goes on to the next
 --   why, land, notes   { ["244a"] = "..." }: the reason, a landmark (both for beginners), and a line everyone sees
 --   join               only for characters who start following the route at this level or later
 --   homes              { x, y, map, name, town, from, to }: an inn to set the Hearthstone at, a step of its own from one step until another

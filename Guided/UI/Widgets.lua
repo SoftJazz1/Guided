@@ -291,6 +291,12 @@ function Flow:Text(o)
     f.label:SetWordWrap(not o.single)
     f.label:SetJustifyH(o.align or "LEFT")
     f.label:SetText(o.text or "")
+    -- Lines are reused, so the hover text is set every time. Clicks and dragging still reach the window.
+    f.tip = o.tip
+    f:SetMouseMotionEnabled(o.tip ~= nil)
+    f:SetMouseClickEnabled(false)
+    f:SetScript("OnEnter", tooltip)
+    f:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local height = math.ceil(f.label:GetStringHeight())
     f:SetSize(width, height)
     f:SetPoint("TOPLEFT", box.frame, "TOPLEFT", box.x + indent, -(box.y + (o.lift or 0)))
