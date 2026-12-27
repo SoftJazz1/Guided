@@ -51,11 +51,37 @@ end
 
 --------------------------------------------------------------------------------------- right now
 
+-- What a quest in the log pays: the game's own number, or the one from the quest facts.
+local function pays(id)
+    local xp = G.API.Call("GetQuestLogRewardXP", id)
+    if type(xp) ~= "number" or xp <= 0 then xp = Data.XP(id) end
+    return xp and math.floor(xp + 0.5) or nil
+end
+-- How far the next level is, and how much of that is waiting in the log.
+function Facts.Experience()
+    local have, need = UnitXP and UnitXP("player") or 0, UnitXPMax and UnitXPMax("player") or 0
+    if need <= 0 or State.level >= 60 then return end
+    local ready, here, all = { 0, 0 }, { 0, 0 }, { 0, 0 }
+    local function add(sum, xp) sum[1], sum[2] = sum[1] + 1, sum[2] + xp end
+    for id, quest in pairs(Tracker.log) do
+        local xp = not quest.failed and pays(id)
+        if xp then
+            add(all, xp)
+            local who = quest.ready and Data.Finisher(id)
+            if quest.ready then add(ready, xp) end
+            if who and who.map == State.map then add(here, xp) end
+        end
+    end
+    return ("Experience: %d of %d, so %d left to level %d. Ready to hand in: %d quests for %d XP, of which %d in this zone for %d XP. All %d quests in the log with a known reward: %d XP"):format(
+        have, need, need - have, State.level + 1, ready[1], ready[2], here[1], here[2], all[1], all[2])
+end
+
 function Facts.Now()
     if not (G.char and G.char.setup) then return "" end
     local out, step = {}, Engine.step
     out[1] = ("Player: level %d %s %s, %s"):format(State.level, UnitRace("player") or "", (UnitClass("player")) or "", State.faction or "")
     out[2] = "Where: " .. (State.zone or G.API.MapName(State.map) or "?") .. (State.inDungeon and " (inside a dungeon)" or State.x and State.y and (" %.1f, %.1f"):format(State.x, State.y) or "")
+    out[#out + 1] = Facts.Experience()
     if step then
         local line = "Guided's current step: " .. (step.title or "") .. ". " .. G.StepText.For(step, "normal"):gsub("%s*\n+%s*", " ")
         if step.quest then line = line .. " (quest " .. step.quest .. ")" end
@@ -90,7 +116,8 @@ function Facts.Now()
     for id, quest in pairs(Tracker.log) do
         local left = {}
         for _, o in ipairs(quest.objectives or {}) do if not o.finished and (o.numRequired or 0) > 1 then left[#left + 1] = ("%d/%d"):format(o.numFulfilled or 0, o.numRequired) end end
-        log[#log + 1] = ("%s (%d%s)"):format(questName(id), id, quest.ready and ", ready to hand in" or #left > 0 and " " .. table.concat(left, " ") or "")
+        local xp = State.level < 60 and pays(id)
+        log[#log + 1] = ("%s (%d%s%s)"):format(questName(id), id, quest.ready and ", ready to hand in" or #left > 0 and " " .. table.concat(left, " ") or "", xp and (", %d XP"):format(xp) or "")
     end
     table.sort(log)
     out[#out + 1] = "Quest log: " .. (#log > 0 and table.concat(log, ", ") or "empty")

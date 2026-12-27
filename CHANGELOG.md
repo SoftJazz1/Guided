@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.7.3 (beta)
+
+### Fixed
+- **Class quests get finished:** pets, totems, demons, stances and other class rewards. Guided used to let you pick them up and then follow the written route past them. Now it picks them up when they open and finishes them when you're in the zone or a short trip away. The routes themselves are unchanged.
+- **GuidedAI** knows your XP, what's left to the next level, and what the quests in your log pay.
+
+### Checked
+- All 56 race and class pairs of Forever played 1 to 60 in a simulator: no dead ends. Class quests left unfinished went from 269 to 25, for about 15 more minutes of travel per character.
+
+### Known limits
+- Simulated only; none of this has been confirmed in the game yet.
+- A class quest you skipped more than 10 levels ago isn't brought up again unless you pass by.
+
 ## 1.7.2 (beta)
 
 ### Added

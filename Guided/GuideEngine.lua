@@ -301,7 +301,7 @@ local function finishHereFirst(list, route)
     Engine.dry = not busy
     for _, action in ipairs(list) do
         local map = action.place and action.place.map
-        action.later = busy and not action.position and map ~= State.map and (map == nil or map ~= route)
+        action.later = busy and not action.position and not action.errand and map ~= State.map and (map == nil or map ~= route)
     end
 end
 
@@ -346,6 +346,20 @@ local function loopFirst(list)
     end
 end
 
+-- Totems, pets, demons, stances and mounts come from class quests, so they are picked up and finished along the written route.
+-- In this zone always; elsewhere only for a short trip, and only those up to level 40.
+local function mine(action)
+    local quest, place = Data.quests[action.quest], action.place
+    if action.beyond or action.nowhere or action.group or action.dungeon or not (quest and quest.class and place and place.x) or place.dungeon then return false end
+    if action.type ~= "turnin" and (Selector.LevelFit(action.level) <= -30 or Selector.TooFarUp(quest) or not Selector.Suits(action.quest)) then return false end
+    -- Whoever skipped one long ago isn't sent back for it; it is still offered when they pass by.
+    if action.type == "accept" and State.level > quest.required + 10 then return false end
+    if place.map == State.map then return true end
+    if quest.required > 40 then return false end
+    if State.level < 20 then return (select(2, Travel.Path(State.map or 0, place.map)) or 9) <= 1 end
+    return (Selector.TripMinutes(place.map) or 99) <= 4
+end
+
 -- Everything worth doing now, best first.
 function Engine.Gather(includeSkipped)
     local list, route = {}, G.char.route
@@ -377,6 +391,7 @@ function Engine.Gather(includeSkipped)
             action.score = 300 - position * math.min(1, 150 / #guide.steps)
             local entry = guide.steps[position]
             action.why, action.land, action.note = entry.why, entry.land, entry.note
+        elseif order and mine(action) then action.errand, action.score = true, 299.7
         elseif order and action.place and action.place.map == State.map then
             -- Class quests and rewards close by fit in with the written route.
             local yards = State.DistanceTo(action.place)
@@ -596,7 +611,7 @@ local function choose()
     end
     local top
     for _, action in ipairs(Engine.options) do if enough(action) and not tooSoon(action) then top = action break end end
-    local stay = top and betterToStay(top)
+    local stay = top and not top.errand and betterToStay(top)
     if stay then return { type = "level", title = "Reach level " .. stay, goal = stay, place = Data.HuntingSpot() } end
     if top then
         -- Stay on the current step while it is still sensible, so walking around never changes it.
