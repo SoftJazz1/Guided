@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.5 (beta)
+
+### Changed
+- **Settings are easier to read:** clearer names and descriptions, new tab names, and headings that group what belongs together. The map settings have their own part under On-Screen Help. Your choices are kept.
+
+### Known limits
+- Tested outside the game only so far.
+
 ## 1.7.4 (beta)
 
 ### Changed

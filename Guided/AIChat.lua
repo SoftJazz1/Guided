@@ -216,7 +216,7 @@ local ADD = {
     claude = "Press “Set up Claude” in the GuidedAI window. The Claude desktop app alone isn't enough, and the free plan doesn't work.",
     gpt = "Install the Codex app or Codex CLI from openai.com/codex, open it once and sign in with your own ChatGPT account.",
 }
-local SIGNIN = { claude = "Press “Sign in” in the GuidedAI window, or open a terminal, type claude and sign in. Then press Check again.", gpt = "Open Codex and sign in with your ChatGPT account. Then press Check again." }
+local SIGNIN = { claude = "Press “Sign in” in the GuidedAI window, or open a terminal, type claude and sign in. Then press Check connection.", gpt = "Open Codex and sign in with your ChatGPT account. Then press Check connection." }
 local STEPS = { "In the game folder, open Interface, AddOns, Guided, GuidedAI and double-click “Start GuidedAI”.",
     "No Claude yet? Press “Set up Claude” in its window. It needs a paid Claude plan. For GPT, install Codex (openai.com/codex) and sign in.", "Quit the game completely and start it again." }
 
@@ -230,7 +230,7 @@ local function body(flow)
             flow:Text({ text = words, size = Style.size.small, color = "soft", indent = 20 })
         end
         flow:Gap(10)
-        flow:Text({ text = "Don't want it? Settings, AI turns the button off.", size = Style.size.small, color = "muted" })
+        flow:Text({ text = "Don't want it? Settings, AI Assistant turns the button off.", size = Style.size.small, color = "muted" })
         flow:Gap(6)
         return
     end
@@ -454,10 +454,10 @@ end
 
 ---------------------------------------------------------------------------------- settings, AI
 
-local STATUS = { ready = { "Ready", "success" }, signin = { "Sign in needed", "warning" }, missing = { "Not installed", "muted" } }
+local STATUS = { ready = { "Connected", "success" }, signin = { "Sign-in required", "warning" }, missing = { "Not installed", "muted" } }
 G.Panels.AddPage("AI", 5, function(flow, switches, choice)
     local own = G.db.ai
-    switches(flow, { { "AI button", "The gnome in Guided's window. Off hides it.", G.settings, "ai" } })
+    switches(flow, { { "Show AI chat button", "The gnome in Guided's window.", G.settings, "ai" } })
     if not Link.Installed() then
         flow:Text({ text = "Not set up yet", weight = "semibold" })
         flow:Gap(5)
@@ -465,7 +465,7 @@ G.Panels.AddPage("AI", 5, function(flow, switches, choice)
         return
     end
     local before = Link.Agent()
-    choice(flow, "Who answers", own, "use", { { "Automatic", "auto", "Claude if it's ready, otherwise GPT." }, { "Claude", "claude", "GPT steps in if Claude isn't ready." }, { "GPT", "gpt", "Claude steps in if GPT isn't ready." } },
+    choice(flow, "Preferred assistant", own, "use", { { "Automatic", "auto", "Claude if it's ready, otherwise GPT." }, { "Claude", "claude", "GPT steps in if Claude isn't ready." }, { "GPT", "gpt", "Claude steps in if GPT isn't ready." } },
         function() if Link.Agent() ~= before then clear() Chat.Draw() end end) -- the other one doesn't know this chat
     for _, id in ipairs({ "claude", "gpt" }) do
         local status = STATUS[own.have[id]] or { "Not checked yet", "muted" }
@@ -477,7 +477,7 @@ G.Panels.AddPage("AI", 5, function(flow, switches, choice)
         flow:Gap(8)
     end
     if problem then flow:Text({ text = problem, size = Style.size.small, color = "warning" }) flow:Gap(8) end
-    flow:Buttons({ { text = connecting and "Checking..." or "Check again", off = connecting or waiting ~= nil, action = function() Chat.Connect(true) G.Panels.Redraw() end } })
+    flow:Buttons({ { text = connecting and "Checking..." or "Check connection", off = connecting or waiting ~= nil, action = function() Chat.Connect(true) G.Panels.Redraw() end } })
     flow:Gap(8)
     flow:Text({ text = "Questions count toward your own plan. The AI can search the web and use Guided's quest facts, nothing else on your PC.", size = Style.size.small, color = "muted" })
 end)

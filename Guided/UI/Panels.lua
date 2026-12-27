@@ -317,10 +317,12 @@ function Panels.CloseShopping() if windows.Shopping then windows.Shopping:Hide()
 ---------------------------------------------------------------------------------------- settings
 
 local TABS = { "Guide", "Quests", "Look", "Windows", "Levels", "Reset" }
+-- What the tabs say. The short names above are used by the rest of the addon.
+local TITLES = { Guide = "Guidance", Look = "Appearance", Windows = "On-Screen Help", AI = "AI Assistant", Levels = "Level History", Reset = "Manage & Reset" }
 local pages = {}
 
 function Panels.Settings(tab)
-    local f = window("Settings", "Settings", 440)
+    local f = window("Settings", "Settings", 480)
     if not f.tabs then
         f.tabs = CreateFrame("Frame", nil, f)
         f.tabs:SetPoint("TOPLEFT", 18, -52)
@@ -334,18 +336,12 @@ function Panels.Settings(tab)
     f:Show()
     f.Redraw = function() Panels.Settings() end
     -- Larger text gets a wider window.
-    local width = G.Round(440 * math.max(1, 1 + (G.settings.text - 1) * 0.55))
+    local width = G.Round(480 * math.max(1, 1 + (G.settings.text - 1) * 0.55))
     local list = {}
     for _, name in ipairs(TABS) do
         local red = name == "Reset"
-        list[#list + 1] = { text = name, kind = f.tab == name and (red and "danger" or "help") or red and "dangerquiet" or "quiet", action = function() Panels.Settings(name) end }
+        list[#list + 1] = { text = TITLES[name] or name, kind = f.tab == name and (red and "danger" or "help") or red and "dangerquiet" or "quiet", action = function() Panels.Settings(name) end }
     end
-    -- And all the tabs stay on one row, whatever their words need in this font.
-    f.tabFlow:Start(width - 36)
-    f.tabFlow:Buttons(list)
-    local need = (#list - 1) * 8 + 4
-    for i = 1, #list do need = need + f.tabFlow.pools.button[i].need end
-    width = math.max(width, math.ceil(need) + 36)
     local inner = width - 36
     f:SetWidth(width)
     f.tabFlow:Start(inner)
@@ -409,90 +405,99 @@ function Panels.AddPage(name, at, page)
     pages[name] = function(flow) page(flow, switches, choice, act) end
 end
 
+local function heading(flow, words) flow:Text({ text = words, weight = "semibold" }) flow:Gap(7) end
+
 function pages.Guide(flow)
     local s = G.settings
-    choice(flow, "How much should steps say?", s, "detail", { { "Beginner", "beginner", "Explains everything, step by step." }, { "Normal", "normal", "Clear steps without the basics." },
-        { "Experienced", "experienced", "One short line." } }, function() G.SetDetail(s.detail) end)
-    choice(flow, "When another zone suits you better", s, "switching", { { "Ask me", "ask" }, { "Switch for me", "auto" }, { "Stay put", "manual" } })
+    choice(flow, "Guide detail", s, "detail", { { "Beginner", "beginner", "Explains each step, including the basics." }, { "Standard", "normal", "Clear directions with fewer explanations." },
+        { "Experienced", "experienced", "Only the essential instructions. Also turns Step explanations off." } }, function() G.SetDetail(s.detail) end)
+    choice(flow, "Zone changes", s, "switching", { { "Ask first", "ask", "Suggests a better zone before switching." }, { "Automatic", "auto", "Moves on to the recommended route by itself." },
+        { "Stay here", "manual", "Keeps following your current route." } })
+    heading(flow, "Help while playing")
     switches(flow, {
-        { "Help buttons on each step", "Why?, More, and Help me get there.", s, "tips" },
-        { "On your way", "Quest monsters and items you pass before the next stop.", s, "onTheWay" },
+        { "Step explanations", "Buttons on each step: Why?, More, and Help me get there.", s, "tips" },
+        { "Along the way", "Quest targets you pass before the next stop.", s, "onTheWay" },
         { "Town reminders", "Repair, sell, train, and buy what a later quest needs.", s, "checklist" },
-        { "Shopping list", "Opens at the auction house when the journey you're on needs something from there.", s, "shopping" },
-        { "Quest pins on the map", "Blue pins for all your quests. The big one is your current step.", s, "mapPins", G.MapPins.Draw },
-        { "Mob dots on the map", "Red dots where the current quest's monsters spawn, and those of a quest you hover.", s, "mapDots", G.MapPins.Draw },
-        { "Mob dots on the minimap", "The same around you. They mark spawn points, not whether one is alive.", s, "miniDots", G.MapPins.Draw },
-        { "Game's yellow pin too", "Moves it to each step. Replaces your own.", s, "autoPin" },
-        { "Update notices", "A chat message when someone in your guild or group has a newer Guided. Shares only your version number.", s, "updates" },
-        { "Journey news", "A chat message when you can start an attunement or the tier 0.5 set.", s, "journeyNews" },
-        { "Milestones", "A chat message every 10 finished quests.", s, "milestones" },
+        { "Shopping list", "What to buy for your journey or gear list, when you visit the auction house.", s, "shopping" },
+    })
+    heading(flow, "Notifications")
+    switches(flow, {
+        { "Update notifications", "When someone in your group or guild has a newer version. Shares only your version number.", s, "updates" },
+        { "Journey announcements", "When you can start an attunement or Tier 0.5.", s, "journeyNews" },
+        { "Quest milestones", "Celebrates every 10 completed quests.", s, "milestones" },
     })
 end
 function pages.Quests(flow)
     local s, mine = G.settings, G.char.prefs
-    flow:Text({ text = "Quests to include", weight = "semibold" })
-    flow:Gap(7)
-    switches(flow, { { "Group quests", "For when you play with someone.", mine, "group", again }, { "Dungeon quests", "Between other quests too, not only on a dungeon trip.", mine, "dungeons", again } })
-    choice(flow, "Harder quests, once the easy ones run out", mine, "harder", { { "2 up", 2, "Up to 2 levels above you. Hunting or another zone comes sooner." }, { "3 up", 3, "Up to 3 levels above you." },
-        { "4 up", 4, "Up to 4 levels above you." }, { "5 up", 5, "Up to 5 levels above you. Turn it down if your class struggles alone." } }, function() G.char.stretch, G.char.stretchBy = nil, nil again() end)
-    flow:Text({ text = "While hunting", weight = "semibold" })
-    flow:Gap(7)
+    heading(flow, "Quests to include")
+    switches(flow, { { "Include group quests", "Quests meant for several players.", mine, "group", again }, { "Include dungeon quests", "In your regular route too, not only on a dungeon trip.", mine, "dungeons", again } })
+    choice(flow, "Higher-level quests", mine, "harder", { { "2 levels", 2, "Up to 2 levels above you. Hunting or another zone comes sooner." }, { "3 levels", 3, "Up to 3 levels above you, once the easier ones run out." },
+        { "4 levels", 4, "Up to 4 levels above you, once the easier ones run out." }, { "5 levels", 5, "Up to 5 levels above you. Turn it down if your class struggles alone." } }, function() G.char.stretch, G.char.stretchBy = nil, nil again() end)
+    heading(flow, "Automation")
     switches(flow, {
-        { "Drop rate", "Your own, after 5 kills alone.", s, "dropRate" },
-        { "Respawn timer", "Measured as you play, so it takes a while to appear.", s, "respawnTimer" },
+        { "Automatic quest pickup", "Accepts quests Guided recommends, never escorts. Hold Shift to review first.", s, "autoAccept" },
+        { "Automatic turn-ins", "Hands in completed quests. Waits if there's a reward to choose.", s, "autoTurnIn" },
     })
-    flow:Text({ text = "Do it for me", weight = "semibold" })
-    flow:Gap(7)
+    heading(flow, "Tracking")
     switches(flow, {
-        { "Accept quests", "Only the ones Guided suggests, never escorts. Hold Shift to read one first.", s, "autoAccept" },
-        { "Hand in quests", "Stops when there's a reward to choose.", s, "autoTurnIn" },
+        { "Personal drop rates", "How often quest items drop for you. Shows after 5 kills alone.", s, "dropRate" },
+        { "Respawn tracking", "How long quest enemies take to come back. Measured as you play.", s, "respawnTimer" },
     })
 end
 function pages.Look(flow)
     local s = G.settings
-    choice(flow, "Text size", s, "text", { { "Small", 0.9 }, { "Normal", 1 }, { "Large", 1.2 }, { "Largest", 1.4 } })
-    choice(flow, "Window size", s, "scale", { { "80%", 0.8 }, { "100%", 1 }, { "115%", 1.15 }, { "130%", 1.3 } })
-    choice(flow, "Background", s, "opacity", { { "Solid", 1 }, { "Soft", 0.97 }, { "See-through", 0.8 } })
-    switches(flow, { { "High contrast", "Brighter text and stronger borders.", s, "contrast" }, { "Button sounds", nil, s, "sounds" } })
+    choice(flow, "Text size", s, "text", { { "Small", 0.9 }, { "Standard", 1 }, { "Large", 1.2 }, { "Extra Large", 1.4 } })
+    choice(flow, "Interface scale", s, "scale", { { "80%", 0.8, "The size of Guided's windows." }, { "100%", 1, "The size of Guided's windows." }, { "115%", 1.15, "The size of Guided's windows." }, { "130%", 1.3, "The size of Guided's windows." } })
+    choice(flow, "Background opacity", s, "opacity", { { "Solid", 1 }, { "Slightly transparent", 0.97 }, { "Transparent", 0.8 } })
+    switches(flow, { { "High contrast", "Brighter text and clearer borders.", s, "contrast" }, { "Button sounds", "A sound when you click Guided's buttons.", s, "sounds" } })
 end
 function pages.Windows(flow)
     local s = G.settings
+    heading(flow, "Arrow and targets")
     local rows = {
-        { "Arrow", "Points to your step. Drag it anywhere.", s, "arrow" },
-        { "Target buttons", "Click a name to target it and mark it with a star.", s, "targets" },
-        { "Layer swap button", "“No mobs? Swap layers” at the bottom. One click asks players who use a layer addon, joins who answers, and leaves again.", s, "layerSwap", G.Main.Draw },
-        { "Help others swap layers", "Invites Guided players from other layers who ask, while you're alone.", s, "layerHost" },
-        { "Quest item buttons", "Items you need to use for a quest, one click away.", s, "questItems" },
+        { "Direction arrow", "Points toward your next objective. Drag it anywhere.", s, "arrow" },
+        { "Target buttons", "Click a name to target a quest enemy or NPC and mark it.", s, "targets" },
+        { "Quest item buttons", "Items your quests need you to use, one click away.", s, "questItems" },
     }
-    if s.targets and C_Ping then table.insert(rows, 3, { "Ping targets too", "Also pings what you clicked, if it's alive.", s, "targetPing" }) end
+    if s.targets and C_Ping then table.insert(rows, 3, { "Target pings", "Also pings the target you clicked, if it's alive.", s, "targetPing" }) end
     switches(flow, rows)
-    flow:Text({ text = "In the world", weight = "semibold" })
-    flow:Gap(7)
-    local world = { { "Tags overhead", "Your count, over quest monsters and people. Needs nameplates.", s, "tags" } }
-    if G.Tags.CanSparkle() then table.insert(world, 1, { "Quest item sparkles", "The game's own, on things to loot or use. Switching it off needs a game restart.", s, "sparkles", G.Tags.SetSparkle }) end
-    if G.Tags.CanPoint() then table.insert(world, 1, { "Arrow over quest objects", "Over the closest one around you. Needs “Enable Interact Key” in the game's own Controls options.", s, "objectArrow", G.Tags.Near }) end
-    if G.Tags.CanOutline() then table.insert(world, 1, { "Glowing outline", "The game's own, around quest goals, your mouseover and your target.", s, "outline", G.Tags.SetOutline }) end
-    switches(flow, world)
-    flow:Text({ text = "The game's own", weight = "semibold" })
-    flow:Gap(7)
-    switches(flow, { { "Hide the game's quest list", "The list on the right, and its buttons on the map. Usable quest items are still in your bags.", s, "hideTracker", function() API.UpdateGameTracker() G.MapPins.Draw() end } })
     if s.arrow then choice(flow, "Arrow size", s, "arrowSize", G.Arrow.sizes) end
+    heading(flow, "Map & minimap")
     switches(flow, {
-        { "Lock everything", "Nothing can be dragged, and clicks go through the arrow.", s, "locked" },
-        { "Hide during fights", nil, s, "hideInCombat" },
+        { "Quest pins", "Blue pins for your quests on zone maps. The big one is your current step. Right-click one to pick it.", s, "mapPins", G.MapPins.Draw },
+        { "Quest spawns on the map", "Red dots where quest enemies can appear. They show even when none is there right now.", s, "mapDots", G.MapPins.Draw },
+        { "Quest spawns on the minimap", "The same, around you.", s, "miniDots", G.MapPins.Draw },
+        { "WoW's own map pin", "Moves it to each step too. Replaces one you placed.", s, "autoPin" },
+    })
+    heading(flow, "In the world")
+    local world = { { "Quest nameplates", "Your progress above quest enemies and NPCs. Needs the game's nameplates.", s, "tags" } }
+    if G.Tags.CanSparkle() then table.insert(world, 1, { "Quest item sparkles", "The game's own, on objects to loot or use. Turning it off needs a game restart.", s, "sparkles", G.Tags.SetSparkle }) end
+    if G.Tags.CanPoint() then table.insert(world, 1, { "Interaction arrow", "Above the nearest quest object you can use. Needs “Enable Interact Key” in the game's Controls options.", s, "objectArrow", G.Tags.Near }) end
+    if G.Tags.CanOutline() then table.insert(world, 1, { "Quest outlines", "The game's own glow around quest goals, your mouseover and your target.", s, "outline", G.Tags.SetOutline }) end
+    switches(flow, world)
+    heading(flow, "Layers")
+    switches(flow, {
+        { "Layer switching", "Shows “No mobs? Swap layers”. One click asks other players for an invite to their layer, then leaves the group.", s, "layerSwap", G.Main.Draw },
+        { "Help others switch layers", "Invites Guided users who ask to your layer, while you're solo.", s, "layerHost" },
+    })
+    heading(flow, "Windows")
+    switches(flow, {
+        { "Hide default quest tracker", "WoW's list on the right, and its quest buttons on the map. Usable quest items are still in your bags.", s, "hideTracker", function() API.UpdateGameTracker() G.MapPins.Draw() end },
+        { "Lock windows", "Guided's windows and arrow can't be moved. Clicks go through the arrow.", s, "locked" },
+        { "Hide during combat", "Hides the guide window while you fight.", s, "hideInCombat" },
     })
 end
 -- How long each level took, newest first.
 function pages.Levels(flow)
     local list, longest = G.LevelTimes.List(), 1
     for _, row in ipairs(list) do longest = math.max(longest, row.seconds) end
-    flow:Text({ text = "Time played per level", weight = "semibold" })
+    flow:Text({ text = "Time per level", weight = "semibold" })
     flow:Gap(9)
     local part = false
     for _, row in ipairs(list) do
         part = part or row.part
         flow:Text({ text = G.LevelTimes.Text(row.seconds) .. (row.part and "+" or ""), size = Style.size.small, weight = "semibold", align = "RIGHT", float = true })
-        flow:Text({ text = "Level " .. row.level .. (row.now and ", so far" or ""), size = Style.size.small, color = row.now and "accent" or "soft", right = 110, single = true })
+        flow:Text({ text = row.now and "Current level (" .. row.level .. ")" or "Level " .. row.level, size = Style.size.small, color = row.now and "accent" or "soft", right = 110, single = true })
         flow:Gap(5)
         flow:Bar(row.seconds / longest, row.now and "accent" or "muted", 4)
         flow:Gap(11)
@@ -500,23 +505,23 @@ function pages.Levels(flow)
     local before = G.char.timesBefore
     if before and before >= 60 then
         flow:Text({ text = G.LevelTimes.Text(before), size = Style.size.small, weight = "semibold", align = "RIGHT", float = true })
-        flow:Text({ text = "Before Guided kept count", size = Style.size.small, color = "soft", right = 110, single = true })
+        flow:Text({ text = "Time before Guided started tracking", size = Style.size.small, color = "soft", right = 110, single = true })
         flow:Gap(11)
     end
     flow:Gap(4)
     if part or not before then
-        act(flow, part and "Earlier time is missing" or "Total time played", part and "Guided wasn't there for all of the level marked +." or "Shows your time before Guided too.", "Ask the game (/played)",
+        act(flow, part and "Earlier time is missing" or "Total time played", part and "Guided wasn't there for all of the level marked +." or "Adds your time before Guided started tracking.", "Show total time played",
             function() if RequestTimePlayed then RequestTimePlayed() end end)
     end
 end
 function pages.Reset(flow, f)
-    act(flow, "Skipped quests", "Puts everything you skipped back in the guide.", "Bring back skipped", Engine.RestoreSkipped)
-    act(flow, "Help cards", "Brings back the ones you've closed.", "Show help cards again", function() G.Help.ResetLearning() changed() end)
-    act(flow, "Windows", "Back to the normal size and place.", "Reset windows", function()
+    act(flow, "Restore skipped quests", "Adds quests you skipped back to the guide.", "Restore quests", Engine.RestoreSkipped)
+    act(flow, "Restore help tips", "Shows the help cards you've dismissed.", "Restore tips", function() G.Help.ResetLearning() changed() end)
+    act(flow, "Reset window positions", "Puts Guided's windows back to their default place and size.", "Reset windows", function()
         G.ResetWindow() W.Place(G.Main.frame, "window", 24, -190) W.Place(G.Compact.frame, "compact", 24, -190) changed()
     end)
-    act(flow, "Take a break", "Stops the guide until you resume it.", "Pause Guided", function() G.char.paused = true f:Hide() Engine.Refresh() end)
-    act(flow, "Start over", "Clears Guided's notes for this character. It asks first.", "Start over", function() f:Hide() G.Main.Open("reset") end, "danger")
+    act(flow, "Pause Guided", "Stops the guide until you resume it.", "Pause", function() G.char.paused = true f:Hide() Engine.Refresh() end)
+    act(flow, "Reset character progress", "Clears what Guided saved for this character. Your quests in the game stay. It asks first.", "Reset progress", function() f:Hide() G.Main.Open("reset") end, "danger")
 end
 
 ------------------------------------------------------------------------------------------ report

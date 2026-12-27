@@ -132,7 +132,7 @@ end
 function Text.For(step, detail)
     local words = make[step.type](step, detail)
     if (step.groupQuests or 0) >= 3 and not step.hunting then
-        words = words .. ("\n\nPlaying with a friend? %d group quests suit you right now. Turn on “Group quests” in Settings to see them."):format(step.groupQuests)
+        words = words .. ("\n\nPlaying with a friend? %d group quests suit you right now. Turn on “Include group quests” in Settings, Quests, to see them."):format(step.groupQuests)
     end
     -- Special tasks: what the game says to do, then our own tip. Experienced players get the tip alone.
     if step.type == "objective" then

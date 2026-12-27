@@ -434,7 +434,7 @@ function Ask($use, $facts, $text, $goOn) {
         $list = @('-p', '--output-format', 'json', '--model', 'sonnet', '--system-prompt-file', $rules) + $Lock
         if ($goOn) { $list += '--resume', $id.ToString() }
     } else {
-        if (-not $script:gptOffArgs) { Finish 'This version of Codex can''t be locked the way Guided needs, so it wasn''t started. Update Codex, then press Check again in Settings, AI.' $true; return }
+        if (-not $script:gptOffArgs) { Finish 'This version of Codex can''t be locked the way Guided needs, so it wasn''t started. Update Codex, then press Check connection in Settings, AI.' $true; return }
         $exe = FindGpt; $folder = Join-Path $Data 'gpt'
         $list = @('exec'); if ($goOn) { $list += 'resume' }
         $list += $GptLock + $script:gptOffArgs + @('-c', "model_instructions_file='$rules'"); if ($goOn) { $list += $id.ToString() }

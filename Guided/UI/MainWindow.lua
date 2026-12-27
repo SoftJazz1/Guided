@@ -523,11 +523,11 @@ function views.skip(flow)
 end
 
 function views.reset(flow)
-    flow:Text({ text = "Start over on this character?", size = Style.size.objective, weight = "bold" })
+    flow:Text({ text = "Reset this character's progress?", size = Style.size.objective, weight = "bold" })
     flow:Gap(7)
     flow:Text({ text = "This clears Guided's notes: skipped steps, chosen route and learned tips. Your real quests are not touched.", color = "soft" })
     flow:Gap(12)
-    flow:Buttons({ { text = "Keep everything", kind = "primary", action = go("step") }, { text = "Start over", kind = "danger", action = function() G.ResetCharacter() Main.view = "setup" Engine.Rethink("reset") end } })
+    flow:Buttons({ { text = "Keep everything", kind = "primary", action = go("step") }, { text = "Reset progress", kind = "danger", action = function() G.ResetCharacter() Main.view = "setup" Engine.Rethink("reset") end } })
 end
 
 -- First run: six quick questions, then straight to the first step.

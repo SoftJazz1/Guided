@@ -76,7 +76,7 @@ GuidedAI is only in the **`with-AI`** zip. The normal Guided zip has none of it:
    Questions count toward that plan's normal limits.
 2. Open `Interface\AddOns\Guided\GuidedAI` and double-click **Start GuidedAI**. Its window shows what's connected; minimize it while you play. It can also start with Windows, if you switch that on. Its **Update** button gets the newest version of both Guided and GuidedAI from this page.
 3. Quit the game completely and start it again. Play in windowed or borderless mode.
-4. In Guided's Settings, AI, you can pick who answers. With only one installed, that one does.
+4. In Guided's Settings, AI Assistant, you can pick who answers. With only one installed, that one does.
 
 **To remove it:** switch off **Start with Windows** if it's on, close GuidedAI, install the normal Guided zip, then delete the `Guided\GuidedAI` folder in AddOns and `%LOCALAPPDATA%\GuidedAI`.
 
