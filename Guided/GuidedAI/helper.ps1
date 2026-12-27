@@ -8,7 +8,8 @@
 #   - it writes only to this folder and %LOCALAPPDATA%\GuidedAI (and a desktop shortcut, plus one in your Startup folder if you switch on Start with Windows)
 #   - it removes the GuidedAI_ folders that versions up to 1.6.1 made in Interface\AddOns, if nothing else is in them
 #   - only when you press Set up Claude does it run Anthropic's installer and sign-in (setup-claude.ps1)
-#   - only when you press Update, it gets the newest Guided from its GitHub page and writes it to Interface\AddOns\Guided (see update.ps1)
+#   - every 30 minutes it asks Guided's GitHub page for the newest version number, to tell you about an update
+#   - only when you press Update, it gets the newest Guided from that page and writes it to Interface\AddOns\Guided (see update.ps1)
 #   - the AI runs locked: it can search the web and use the quest facts, and nothing else (see $Lock and $GptOff)
 # Adapted from "WoW AI" by chelinho139 (MIT license, see THIRD-PARTY-LICENSE.txt).
 param(
@@ -21,6 +22,7 @@ param(
     [int]$Seconds = 0,     # tests: stop after this long
     [string]$Startup = [Environment]::GetFolderPath('Startup'),
     [string]$Feed = 'https://api.github.com/repos/SoftJazz1/Guided/releases/latest', # where Update looks
+    [int]$LookAfter = 60,  # tests: seconds until the first look for an update
     [switch]$Update,       # tests: press Update once ready
     [switch]$NoShortcut,
     [switch]$Quiet         # start minimized
@@ -606,7 +608,7 @@ function Start-Update {
     $step = [hashtable]::Synchronized(@{ text = 'Looking' })
     $shell = [PowerShell]::Create()
     [void]$shell.AddScript([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'update.ps1'))).AddParameters(@{ AddOns = $AddOns; Data = $Data; Feed = $Feed; Step = $step })
-    $ui.Update.IsEnabled = $false; $ui.Update.Opacity = 0.5
+    $ui.Update.IsEnabled = $false; $ui.Update.Opacity = 0.5; Set-GuidedNews $ui ''
     $script:updating = @{ shell = $shell; step = $step; run = $shell.BeginInvoke() }
 }
 function CheckUpdate {
@@ -617,7 +619,7 @@ function CheckUpdate {
     try { $r = @($u.shell.EndInvoke($u.run))[-1] } catch { $r = $null } finally { $u.shell.Dispose() }
     if (-not $r) { $r = @{ ok = $false; text = "The update didn't work. Nothing was reported back." } }
     $ui.Update.IsEnabled = $true; $ui.Update.Opacity = 1
-    $ui.UpdateNote.Text = $r.text
+    $ui.UpdateNote.Text = $r.text; Show-Version
     Say $r.text $(if ($r.ok) { 'Green' } else { 'Yellow' })
     if (-not $r.restart) { return }
     # The new GuidedAI says this one last thing, and takes over from this one.
@@ -626,12 +628,28 @@ function CheckUpdate {
     $more = foreach ($k in $Given.Keys) { if ($k -in 'Quiet', 'Seconds', 'Update') { continue }; if ($Given[$k] -is [switch]) { "-$k" } else { "-$k `"$($Given[$k])`"" } }
     Start-Process (Join-Path $env:SystemRoot 'System32\conhost.exe') ('powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $PSScriptRoot 'helper.ps1') + '" ' + ($more -join ' ')) -WorkingDirectory $PSScriptRoot -WindowStyle Minimized
 }
+# Looks for a new version every 30 minutes and only says so. Without an answer it stays quiet and looks again next time.
+$script:looking = $null; $script:newsTold = ''; $script:nextNews = (Get-Date).AddSeconds($LookAfter)
+function CheckLook {
+    $l = $script:looking
+    if (-not $l) {
+        if ((Get-Date) -lt $script:nextNews -or $script:updating) { return }
+        $script:nextNews = (Get-Date).AddMinutes(30)
+        $shell = [PowerShell]::Create()
+        [void]$shell.AddScript([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'update.ps1'))).AddParameters(@{ AddOns = $AddOns; Data = $Data; Feed = $Feed; Step = @{}; Look = $true })
+        $script:looking = @{ shell = $shell; run = $shell.BeginInvoke() }
+        return
+    }
+    if (-not $l.run.IsCompleted) { return }
+    $script:looking = $null
+    try { $r = @($l.shell.EndInvoke($l.run))[-1] } catch { $r = $null } finally { $l.shell.Dispose() }
+    if (-not $r -or -not $r.fresh -or $script:updating) { return }
+    Set-GuidedNews $ui $r.text
+    if ($script:newsTold -ne $r.version) { $script:newsTold = $r.version; Say $r.text Green }
+}
 function Done { $leave.WaitOne(0) -or ($Seconds -and ((Get-Date) - $script:began).TotalSeconds -ge $Seconds) } # opened again, or a test is over
-# The version on disk, looked up again now and then: Guided can be updated while this is open.
-$script:nextVersion = Get-Date 0
+# The version on disk, read at the start and after the Update button.
 function Show-Version {
-    if ((Get-Date) -lt $script:nextVersion) { return }
-    $script:nextVersion = (Get-Date).AddSeconds(5)
     try { if ([IO.File]::ReadAllText((Join-Path $AddOns 'Guided\Guided.toc')) -match '(?m)^## Version: (\S+)') { $ui.Version.Text = "Guided $($Matches[1])" } } catch { } # mid-update
 }
 function Show-State {
@@ -662,7 +680,7 @@ try {
             try {
                 if (-not $script:prepared) { $script:prepared = $true; Prepare; if ($Update) { Start-Update } }
                 if (Done) { $timer.Stop(); $ui.window.Close(); return }
-                Step; Show-State; Show-Version; CheckUpdate; CheckSetup
+                Step; Show-State; CheckUpdate; CheckLook; CheckSetup
             } catch { Say "Something went wrong: $($_.Exception.Message)" Yellow }
         })
         if ($Quiet -and $state.tray) { Hide-GuidedWindow $ui }

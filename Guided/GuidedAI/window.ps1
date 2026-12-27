@@ -114,7 +114,7 @@ function New-GuidedWindow($on, [bool]$startup, [bool]$tray, [bool]$ask) {
 </Window>
 '@
     $w = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $xaml))
-    $ui = @{ window = $w; on = $on; busy = $false; spot = $null }
+    $ui = @{ window = $w; on = $on; busy = $false; spot = $null; news = '' }
     foreach ($n in 'Gnome', 'Min', 'Quit', 'Dot', 'Status', 'Note', 'Claude', 'Gpt', 'Question', 'Yes', 'No', 'Scroll', 'Log', 'Startup', 'Tray', 'Update', 'Version', 'UpdateNote', 'SetupRow', 'Setup', 'SetupNote') { $ui[$n] = $w.FindName($n) }
     $fonts = Join-Path (Split-Path $PSScriptRoot) 'Media\Fonts'
     if (Test-Path $fonts) { $w.FontFamily = New-Object Windows.Media.FontFamily ([Uri]($fonts + '\')), './#Inter, Segoe UI' }
@@ -151,7 +151,7 @@ function New-GuidedWindow($on, [bool]$startup, [bool]$tray, [bool]$ask) {
 function Hide-GuidedWindow($ui) {
     if (-not $ui.spot) {
         $t = New-Object Windows.Forms.NotifyIcon
-        $t.Icon = New-Object Drawing.Icon (Join-Path $PSScriptRoot 'GuidedAI.ico'), 16, 16; $t.Text = 'GuidedAI'
+        $t.Icon = New-Object Drawing.Icon (Join-Path $PSScriptRoot 'GuidedAI.ico'), 16, 16; $t.Text = if ($ui.news) { "GuidedAI: $($ui.news)" } else { 'GuidedAI' }
         $menu = New-Object Windows.Forms.ContextMenuStrip
         $menu.Items.Add('Open GuidedAI').Tag = $ui; $menu.Items.Add('Stop').Tag = $ui
         $menu.Items[0].Add_Click({ Show-GuidedWindow $this.Tag }); $menu.Items[1].Add_Click({ $this.Tag.window.Close() })
@@ -160,6 +160,13 @@ function Hide-GuidedWindow($ui) {
         $ui.spot = $t
     }
     $ui.spot.Visible = $true; $ui.window.Hide()
+}
+# An update to know about: beside the button, and on the gnome in the tray. Empty when there is none.
+function Set-GuidedNews($ui, $text) {
+    $ui.news = $text
+    if ($text) { $ui.UpdateNote.Text = $text }
+    $ui.UpdateNote.Foreground = GuidedBrush $(if ($text) { 'accent' } else { 'soft' })
+    if ($ui.spot) { $ui.spot.Text = if ($text) { "GuidedAI: $text" } else { 'GuidedAI' } }
 }
 function Show-GuidedWindow($ui) {
     $ui.window.Show(); $ui.window.WindowState = 'Normal'; [void]$ui.window.Activate()

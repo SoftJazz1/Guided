@@ -63,7 +63,7 @@ GuidedAI is only in the **`with-AI`** zip. The normal Guided zip has none of it:
 | Draws your message as tiny, almost black dots in the top-left corner of the game, and reads only that corner | Press keys, move the mouse or play for you |
 | Sends your question, level, race, class, place, quest log and progress to your own Claude or GPT | Send your character's name |
 | Passes the answer to the game with tiny empty files in `Guided\GuidedAI\signals`. Nothing is added to AddOns outside the Guided folder | Read or change the game's memory or connection |
-| When you press **Update**, downloads the newest version from this page, checks it and installs it in `AddOns\Guided` | Look for updates or install anything on its own |
+| When you press **Update**, downloads the newest version from this page, checks it and installs it in `AddOns\Guided` | Install anything on its own. It only checks this page for a newer version every 30 minutes and tells you |
 | When you press **Set up Claude**, runs Anthropic's own installer and sign-in in a separate window | See your password |
 | Lets the AI search the web and use Guided's quest facts | Let the AI run programs, change files, open your other files or use your connected accounts |
 

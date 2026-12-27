@@ -1,7 +1,7 @@
 # The Update button: gets the newest Guided with GuidedAI from its GitHub page and puts it over this one.
-# It runs only when you press the button. It sends nothing about you, and changes only files inside AddOns\Guided.
+# It installs only when you press the button. With -Look it just asks which version is the newest, and changes nothing. It sends nothing about you, and changes only files inside AddOns\Guided.
 # helper.ps1 runs this beside the window. The answer is one object: ok, text, version, restart, fresh (new files came along).
-param([string]$AddOns, [string]$Data, [string]$Feed, $Step)
+param([string]$AddOns, [string]$Data, [string]$Feed, $Step, [switch]$Look)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $Page = 'https://github.com/SoftJazz1/Guided/releases/download/'
@@ -26,6 +26,7 @@ try {
 
     $file = @($release.assets | Where-Object { $_.name -eq "Guided-$new-with-AI.zip" })[0]
     if (-not $file) { return Answer $false "Version $new has no download with GuidedAI yet. Try again later." }
+    if ($Look) { return Answer $true "Update available: $new." "$new" $false $true }
     $from = [string]$file.browser_download_url
     $trusted = if ($Feed -like 'https://api.github.com/*') { $Page } else { $Feed.Substring(0, $Feed.LastIndexOf('/') + 1) } # the second one is for tests
     if (-not $from.StartsWith($trusted, 'Ordinal') -or [string]$file.digest -notmatch '^sha256:[0-9a-f]{64}$' -or [long]$file.size -gt 100MB) { return Answer $false "The download for $new doesn't look right, so nothing was changed." }

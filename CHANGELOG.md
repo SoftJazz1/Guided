@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.8.6 (beta)
+
+### Added
+- **GuidedAI tells you when there's an update.** It checks this page a minute after it opens, then every 30 minutes, and shows "Update available" next to the Update button. Nothing is installed until you press it.
+
+### Changed
+- **GuidedAI reads its own version at the start and after you press Update**, no longer every few seconds.
+
+### Known limits
+- Tested outside the game only so far.
+
 ## 1.8.5 (beta)
 
 ### Fixed
