@@ -135,7 +135,43 @@ local function tooltip(pin)
         if spot.note and spot.note ~= spot.title then GameTooltip:AddLine(spot.note, 0.64, 0.67, 0.73, true) end
     end
     if pin.spots[1].current then GameTooltip:AddLine("Guided is leading you here", 0.41, 0.65, 1) end
+    if pin.clicks and #Pins.Choices(pin) > 0 then GameTooltip:AddLine("Right-click to pick this quest", 0.45, 0.48, 0.54) end
     GameTooltip:Show()
+end
+
+-- The quests at a pin, each once. The one already followed is told apart, so it can be let go again.
+function Pins.Choices(pin)
+    local out, seen = {}, {}
+    for _, spot in ipairs(pin.spots or {}) do
+        if spot.quest and not seen[spot.quest] then
+            seen[spot.quest] = true
+            out[#out + 1] = { quest = spot.quest, title = spot.title, followed = G.char.following == spot.quest }
+        end
+    end
+    -- The current step is titled after what to do, so the quest's own name is better here.
+    for _, one in ipairs(out) do one.title = Tracker.log[one.quest] and Tracker.log[one.quest].title or Data.quests[one.quest] and Data.quests[one.quest].name or one.title end
+    return out
+end
+local function menu(pin)
+    local list = Pins.Choices(pin)
+    if #list == 0 or not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+    GameTooltip:Hide()
+    MenuUtil.CreateContextMenu(pin, function(_, root)
+        for _, one in ipairs(list) do
+            root:CreateTitle(one.title or "Quest")
+            root:CreateButton(one.followed and "Stop following it" or "Pick this quest", function()
+                if one.followed then Engine.Unfollow() else Engine.Follow(one.quest) end
+            end)
+        end
+    end)
+end
+-- Right-click opens the menu; every other click still goes to the map. The game only allows this change outside combat.
+local function clickable(pin)
+    if pin.clicks or not pin.SetPassThroughButtons or InCombatLockdown() then return end
+    pin.clicks = true
+    pin:SetMouseClickEnabled(true)
+    pin:SetPassThroughButtons("LeftButton", "MiddleButton", "Button4", "Button5")
+    pin:SetScript("OnMouseUp", function(self, button) if button == "RightButton" then G.Safe("map pin", menu, self) end end)
 end
 
 local function newPin()
@@ -148,7 +184,7 @@ local function newPin()
     pin.shape:SetPoint("TOPLEFT", pin, "TOPLEFT")
     pin.shape:SetPoint("BOTTOMRIGHT", pin, "BOTTOMRIGHT")
     pin.icon = W.Icon(pin, "target", 14)
-    -- Hovering shows the quest; clicks still go to the map.
+    -- Hovering shows the quest.
     pin:SetMouseClickEnabled(false)
     pin:SetMouseMotionEnabled(true)
     pin:SetScript("OnEnter", function(self) tooltip(self) G.Safe("quest areas", hover, self.spots) end)
@@ -189,6 +225,7 @@ local function layout(map, canvas, scale)
                 used[#used + 1] = pin
                 Pins.list[#used] = pin
                 pin.x, pin.y, pin.spots = x, y, { spot }
+                clickable(pin)
                 local size = (spot.current and CURRENT or SIZE) * (wide and 0.75 or 1)
                 -- The map grows when zoomed in; the pins don't.
                 pin:SetScale(1 / scale)

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.2 (beta)
+
+### Added
+- **Right-click a quest on the map** and choose "Pick this quest": Guided leads you there. Right-click it again to stop following it. Works on Guided's blue pins.
+
+### Known limits
+- Tested outside the game only so far.
+- If you reload in the middle of a fight, the pins take right-clicks once the fight is over.
+
 ## 1.7.1 (beta)
 
 ### Changed
