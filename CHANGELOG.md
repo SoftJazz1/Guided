@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.5 (beta)
+
+### Changed
+- **Quests that aren't offered yet:** when you talk to someone Guided sent you to and the quest isn't on their list, Guided now notices, tells you in chat and moves on by itself. It suggests the quest again after a new level, a hand-in right there, or five hand-ins elsewhere. No need to skip it, and it isn't lost.
+- **Timed quests:** once you carry a quest with a running clock, finishing it comes before everything else. This was only so for Crate Expectations.
+- **Barkskin Breakout** (Mount Hyjal) also waits for Meet the Elders.
+
+### Known limits
+- Tested outside the game only so far.
+
 ## 1.6.4 (beta)
 
 ### Fixed

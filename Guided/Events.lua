@@ -63,6 +63,7 @@ function on.QUEST_REMOVED(id) Tracker.OnRemoved(id) G.Fire("REFRESH", "quest rem
 function on.QUEST_TURNED_IN(id)
     Tracker.OnTurnedIn(id)
     G.char.steps = (G.char.steps or 0) + 1
+    Engine.AskAgain()
     if G.settings.milestones and Tracker.sessionDone > 0 and Tracker.sessionDone % 10 == 0 then
         G.Print(("Nice work! That's %d quests this session."):format(Tracker.sessionDone))
     end

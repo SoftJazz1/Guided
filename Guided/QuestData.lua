@@ -155,7 +155,7 @@ end
 local LEADS = { [95766] = 95317 }
 -- Quests the game holds back although QuestieDB lists nothing before them, and the quest that has to be handed in first.
 -- Barkskin Burrow (Hyjal): seen in game that the elders and Fennar offer nothing at first. The burrow's own chain leads to them.
-local NEEDS = { [95107] = 91697, [93832] = 91697, [93833] = 91697, [95108] = 91697, [96666] = 91697, [94504] = 91697,
+local NEEDS = { [95107] = 91697, [93832] = 91697, [93833] = 91697, [95108] = 91697, [96666] = 91697, [94504] = 91697, [91698] = 91697,
     [93830] = 92111, [93828] = 92111, [93834] = 92111 }
 Data.Needs = NEEDS
 -- Quests that start for everyone at the moment one player accepts: escorts, defenses, scenes. Whoever isn't quick misses out.

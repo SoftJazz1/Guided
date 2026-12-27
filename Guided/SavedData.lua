@@ -14,7 +14,7 @@ local characterDefaults = {
     setup = false, route = nil, lastRoute = nil, compactMode = false, hidden = false, paused = false,
     skipped = {}, manual = {}, unavailable = {}, seen = {}, known = {}, routeHistory = {},
     flights = {}, learned = {}, home = {}, deaths = {}, last = {}, times = {},
-    journeysTold = {}, prefs = { group = false, dungeons = false, harder = 5 }, hard = {},
+    journeysTold = {}, prefs = { group = false, dungeons = false, harder = 5 }, hard = {}, notYet = {},
 }
 
 local function fill(target, defaults)

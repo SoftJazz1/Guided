@@ -35,6 +35,42 @@ function Engine.Held(id)
     local hard = G.char.hard[id]
     return hard ~= nil and hard.level == State.level and hard.deaths >= 2 and G.char.following ~= id
 end
+-- Somebody was asked and didn't offer a quest, although nothing Guided knows of stands in the way. The game has reasons it
+-- doesn't tell, such as reputation. The quest waits for a new level, a hand-in beside them, or a few hand-ins elsewhere.
+local ASK_AGAIN, BESIDE = 5, 150
+function Engine.NotYet(id)
+    local one = G.char.notYet[id]
+    if one and (one.level ~= State.level or (G.char.steps or 0) - one.steps >= ASK_AGAIN or Tracker.log[id]) then G.char.notYet[id] = nil return false end
+    return one ~= nil
+end
+function Engine.AskAgain()
+    for id in pairs(G.char.notYet) do
+        local quest = Data.quests[id]
+        local yards = quest and quest.start and quest.start.map == State.map and State.DistanceTo(quest.start)
+        if yards and yards <= BESIDE then G.char.notYet[id] = nil end
+    end
+end
+-- who: the creature being talked to. offered: the quests on its list.
+function Engine.Waiting(who, offered)
+    local out = {}
+    for _, action in ipairs(Engine.options) do
+        if action.type == "accept" and action.place and action.place.kind == "npc" and action.place.id == who and not offered[action.quest] then out[#out + 1] = action end
+    end
+    return out
+end
+function Engine.NotOffered(actions)
+    local names = {}
+    for _, action in ipairs(actions) do
+        local id = action.quest
+        if G.char.following == id then G.char.following = nil end
+        if Engine.forced == action.key then Engine.forced = nil end
+        if Engine.ComesBack(action) then G.char.skipped[action.key] = time() else G.char.notYet[id] = { level = State.level, steps = G.char.steps or 0 } end
+        names[#names + 1] = "“" .. action.questName .. "”"
+    end
+    if #names == 0 then return end
+    G.Print(("%s: not offered yet. I'll suggest %s again later."):format(table.concat(names, ", "), #names == 1 and "it" or "them"))
+    Engine.Rethink("not offered yet")
+end
 function Engine.Died(step)
     if step.type ~= "objective" or step.place.dungeon or (step.level or 0) <= State.level or State.inDungeon then return end
     -- Dying on the way there says nothing about the quest.
@@ -62,7 +98,7 @@ local function openSteps(guide)
         if wall and position >= wall then break end
         if entry[2] == "accept" and not guideStepDone(entry) then
             local quest = Data.quests[entry[1]]
-            if quest and not tooHard(guide.strict and 0 or quest.level, Data.Demands(quest.id).group, guide.strict) and not Engine.Held(quest.id) and Selector.CanAccept(quest) then count = count + 1 end
+            if quest and not tooHard(guide.strict and 0 or quest.level, Data.Demands(quest.id).group, guide.strict) and not Engine.Held(quest.id) and not Engine.NotYet(quest.id) and Selector.CanAccept(quest) then count = count + 1 end
         elseif entry[2] == "turnin" and Tracker.log[entry[1]] then
             local quest = Tracker.log[entry[1]]
             if quest.ready or not tooHard(quest.level, quest.group > 1, guide.strict) and not Engine.Held(quest.id) then count = count + 1 end
@@ -317,7 +353,7 @@ function Engine.Gather(includeSkipped)
     if level then wall, Engine.goal = 0, level end
     local function add(action)
         action.key = action.type .. ":" .. action.quest
-        if not includeSkipped and (G.char.skipped[action.key] or action.type ~= "turnin" and Engine.Held(action.quest)) then return end
+        if not includeSkipped and (G.char.skipped[action.key] or action.type ~= "turnin" and Engine.Held(action.quest) or action.type == "accept" and Engine.NotYet(action.quest)) then return end
         action.questName = questName(action.quest)
         Selector.Score(action, route)
         local position = order and order[action.key]
@@ -490,10 +526,17 @@ local function begun(action)
     return false
 end
 
--- Deliveries against the clock. One being carried comes before everything else.
+-- Quests against the clock. One being carried comes before everything else. The game tells about its own timers; the ones it
+-- doesn't show are in TaskPlaces.
+function Engine.Timed(id)
+    if not Tracker.log[id] then return false end
+    if G.Tasks[id] and G.Tasks[id].rush then return true end
+    local total, gone = API.Call("C_QuestLog.GetTimeAllowed", id)
+    return type(total) == "number" and type(gone) == "number" and total > 0 and gone < total
+end
 local function rushing()
     for _, action in ipairs(Engine.options) do
-        if action.type ~= "accept" and G.Tasks[action.quest] and G.Tasks[action.quest].rush then return action end
+        if action.type ~= "accept" and Engine.Timed(action.quest) then return action end
     end
 end
 -- One not taken yet waits while the route still has something to do nearby that isn't on the way to where it goes.
@@ -743,9 +786,9 @@ function Engine.Refresh(reason)
     local before = Engine.step
     Engine.BringBack()
     Engine.options = Engine.Gather()
-    if #Engine.options == 0 and next(G.char.skipped) then Engine.onlySkipped = #Engine.Gather(true) > 0 else Engine.onlySkipped = false end
+    if #Engine.options == 0 and (next(G.char.skipped) or next(G.char.notYet)) then Engine.onlySkipped = #Engine.Gather(true) > 0 else Engine.onlySkipped = false end
     local step = choose()
-    step = dress(step.type ~= "accept" and G.Tasks[step.quest] and G.Tasks[step.quest].rush and step or flightStop(step) or homeStop(step) or step)
+    step = dress(step.type ~= "accept" and step.quest and Engine.Timed(step.quest) and step or flightStop(step) or homeStop(step) or step)
     Engine.rethink = false
     if before and before.key ~= step.key and before.quest then
         local quest = Tracker.log[before.quest]
@@ -939,6 +982,7 @@ end
 -- Somebody offers it, so it is there after all.
 function Engine.Offered(id)
     if not id then return end
+    if G.char.notYet[id] then G.char.notYet[id] = nil Engine.Rethink("offered now") end
     -- Someone does offer it, so what NEEDS says doesn't hold for this player.
     local early = Data.Needs[id] and not Data.early[id] and not Tracker.IsDone(Data.Needs[id])
     if early then
@@ -950,7 +994,7 @@ function Engine.Offered(id)
     Engine.Rethink("quest is there after all")
 end
 function Engine.RestoreSkipped()
-    G.char.skipped, G.char.unavailable, G.char.hard = {}, {}, {}
+    G.char.skipped, G.char.unavailable, G.char.hard, G.char.notYet = {}, {}, {}, {}
     Engine.Rethink("skipped steps restored")
 end
 function Engine.SetRoute(map, quiet)

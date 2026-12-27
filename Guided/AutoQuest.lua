@@ -41,7 +41,30 @@ local function once(kind, id)
     lookAgain()
     return true
 end
-function Auto.Opened() open = true Auto.Gossip() end
+-- Who is being talked to, as the number of that creature.
+local function person()
+    local guid = G.API.Call("UnitGUID", "npc")
+    return type(guid) == "string" and tonumber(guid:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)")) or nil
+end
+-- Guided sent the player here for a quest that isn't on the list. Looks twice, in case the list is still coming.
+local function compare(list)
+    local who = person()
+    if not who or #G.Engine.Waiting(who, list()) == 0 then return end
+    C_Timer.After(1, function()
+        if person() == who and (Auto.greeting or open) then G.Safe("offers", function() G.Engine.NotOffered(G.Engine.Waiting(who, list())) end) end
+    end)
+end
+local function gossipList()
+    local out = {}
+    for _, quest in ipairs(C_GossipInfo.GetAvailableQuests() or {}) do out[quest.questID] = true end
+    return out
+end
+local function greetingList()
+    local out = {}
+    for i = 1, GetNumAvailableQuests() do out[select(5, GetAvailableQuestInfo(i)) or 0] = true end
+    return out
+end
+function Auto.Opened() open, Auto.greeting = true, false Auto.Gossip() G.Safe("offers", compare, gossipList) end
 function Auto.Closed() open = false end
 
 local function suggested(id, trivial, repeatable)
@@ -83,7 +106,8 @@ end
 
 -- The same list in the older quest window.
 function Auto.Greeting()
-    open = false
+    open, Auto.greeting = false, true
+    G.Safe("offers", compare, greetingList)
     for i = 1, GetNumAvailableQuests() do G.Engine.Offered((select(5, GetAvailableQuestInfo(i)))) end
     if wants("autoTurnIn") then
         for i = 1, GetNumActiveQuests() do
@@ -101,7 +125,7 @@ end
 
 local offered -- a quest on screen that wasn't suggested, at least not yet
 function Auto.Offer()
-    open, offered = false, nil
+    open, offered, Auto.greeting = false, nil, false
     G.Engine.Offered(GetQuestID())
     if not wants("autoAccept") or QuestFlagsPVP() then return end
     -- Quests shared by another player are accepted only while you're in a group.
@@ -112,7 +136,7 @@ function Auto.Offer()
     end)
 end
 
-function Auto.Finished() offered = nil end
+function Auto.Finished() offered, Auto.greeting = nil, false end
 -- Guided moved on while the window was open, for example to the next quest of the same person.
 G.On("STEP", function()
     if not (G.char and wants("autoAccept")) then return end
@@ -125,6 +149,7 @@ end
 
 function Auto.Progress()
     open = false
+    Auto.greeting = false
     local id = GetQuestID()
     -- Trades you can repeat aren't in the quest log, so they never use up your items by themselves.
     if not wants("autoTurnIn") or not C_QuestLog.IsOnQuest(id) or not IsQuestCompletable() or not free() or G.Journeys.TakesGear(id) then return end
