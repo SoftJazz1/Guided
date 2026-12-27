@@ -627,6 +627,13 @@ function CheckUpdate {
     Start-Process (Join-Path $env:SystemRoot 'System32\conhost.exe') ('powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $PSScriptRoot 'helper.ps1') + '" ' + ($more -join ' ')) -WorkingDirectory $PSScriptRoot -WindowStyle Minimized
 }
 function Done { $leave.WaitOne(0) -or ($Seconds -and ((Get-Date) - $script:began).TotalSeconds -ge $Seconds) } # opened again, or a test is over
+# The version on disk, looked up again now and then: Guided can be updated while this is open.
+$script:nextVersion = Get-Date 0
+function Show-Version {
+    if ((Get-Date) -lt $script:nextVersion) { return }
+    $script:nextVersion = (Get-Date).AddSeconds(5)
+    try { if ([IO.File]::ReadAllText((Join-Path $AddOns 'Guided\Guided.toc')) -match '(?m)^## Version: (\S+)') { $ui.Version.Text = "Guided $($Matches[1])" } } catch { } # mid-update
+}
 function Show-State {
     if ($script:job) { Set-GuidedStatus $ui 'accent' "$($Names[$script:job.agent]) is thinking" 'The answer shows up in the game.' $have }
     elseif (-not $script:running) { Set-GuidedStatus $ui 'muted' 'Waiting for WoW' 'Open the game whenever you like.' $have }
@@ -646,7 +653,7 @@ try {
             setup = { Start-Setup }
         } (Test-GuidedStartup $Startup) ([bool]$state.tray) (-not $state.asked)
         Set-GuidedStatus $ui 'muted' 'Starting' 'One moment.' @{}
-        if ([IO.File]::ReadAllText((Join-Path $AddOns 'Guided\Guided.toc')) -match '(?m)^## Version: (\S+)') { $ui.Version.Text = "Guided $($Matches[1])" }
+        Show-Version
         if (Test-Path $UpdatedFile) { $told = [IO.File]::ReadAllText($UpdatedFile); Remove-Item -LiteralPath $UpdatedFile -Force; $ui.UpdateNote.Text = $told; Say $told Green }
         $timer = New-Object Windows.Threading.DispatcherTimer
         $timer.Interval = [TimeSpan]::FromMilliseconds(250)
@@ -655,7 +662,7 @@ try {
             try {
                 if (-not $script:prepared) { $script:prepared = $true; Prepare; if ($Update) { Start-Update } }
                 if (Done) { $timer.Stop(); $ui.window.Close(); return }
-                Step; Show-State; CheckUpdate; CheckSetup
+                Step; Show-State; Show-Version; CheckUpdate; CheckSetup
             } catch { Say "Something went wrong: $($_.Exception.Message)" Yellow }
         })
         if ($Quiet -and $state.tray) { Hide-GuidedWindow $ui }

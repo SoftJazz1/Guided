@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.5 (beta)
+
+### Fixed
+- **GuidedAI shows the right version.** The number in its window was read once at the start, so it stayed old after an update made while it was open.
+
+### Known limits
+- Tested outside the game only so far.
+
 ## 1.8.4 (beta)
 
 ### Changed
