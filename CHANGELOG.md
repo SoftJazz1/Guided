@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.8.1 (beta)
+
+### Fixed
+- **Stranglethorn is no longer interrupted by Desolace and Theramore** (Alliance). Both now come before the jungle's main part, which is played in one go. A later visit at a higher level stays.
+- **Guided finishes the zone you're in.** If you skipped quests elsewhere, it no longer sends you back for them while you still have quests to do here. Both factions.
+
+### Known limits
+- Found with a player's report and fixed in the simulator, not confirmed in the game yet.
+- Alliance characters meet about 3 more quests that are 3 levels above them than in 1.8.0, still fewer than in 1.7.5.
+
 ## 1.8.0 (beta)
 
 ### Changed

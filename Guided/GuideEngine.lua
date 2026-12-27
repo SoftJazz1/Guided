@@ -118,6 +118,22 @@ local function lateChapter(map)
     for _, guide in ipairs(G.Guides) do if guide.join and guide.map == (map or guide.map) and suits(guide) and openSteps(guide) >= 4 then return guide end end
 end
 
+-- The chapter that most of the quest log in this zone belongs to, from three quests on. Skipped steps of
+-- earlier chapters wait until that work is done.
+local function busyHere(now)
+    local count, best = {}, 0
+    for id in pairs(Tracker.log) do
+        local quest = Data.quests[id]
+        if quest and quest.map == State.map then
+            for _, guide in ipairs(G.Guides) do
+                if guide.strict and guide.chapter <= now and suits(guide) and guideIndex(guide)["turnin:" .. id] then count[guide.chapter] = (count[guide.chapter] or 0) + 1 end
+            end
+        end
+    end
+    for chapter, n in pairs(count) do if n >= 3 and (best == 0 or n > count[best] or n == count[best] and chapter < best) then best = chapter end end
+    return best
+end
+
 -- The strict chapter whose turn it is: the first with something to do, or waiting for a level (then also returns that level).
 -- A chapter is finished to the last step; going back to an earlier one takes at least four.
 -- A character who hasn't followed the route yet, or has outgrown it elsewhere, joins at the chapter for their level.
@@ -132,10 +148,11 @@ local function strictTurn()
     end
     local late = lateChapter()
     if late then return late end
+    local busy = busyHere(now)
     for _, guide in ipairs(G.Guides) do
         if guide.strict and guide.chapter >= (G.char.joined or 0) and suits(guide) then
             local open, _, level = openSteps(guide), gate(guide)
-            if open >= (guide.chapter < now and 4 or 1) then return guide end
+            if open >= (guide.chapter < now and 4 or 1) and guide.chapter >= math.min(busy, now) then return guide end
             if level and guide.chapter >= now then return guide, level end
         end
     end
@@ -254,13 +271,28 @@ local function settle(list, guide)
         if action.position then
             action.yards = action.place.map == State.map and State.DistanceTo(action.place) or 1e5
             -- Something earlier that only opened now, or finished by itself, waits instead of pulling the player back.
-            if last and action.position < last - 6 and action.yards > 500 and not (Engine.step and Engine.step.key == action.key) then action.score, action.late = action.score - 160, true end
+            if last and action.position < last - 6 and action.yards > 500 and not (Engine.step and Engine.step.key == action.key) then
+                -- What is left in this zone still comes before what was skipped in another.
+                action.score, action.late = action.yards < 1e5 and 141 + action.score / 1000 or action.score - 160, true
+            end
             if not first or action.score > first.score then first = action end
         end
     end
     -- Joining part way: work in the log and right here beats walking off to a step far away.
     -- Someone who is following the order simply goes on with it.
     local following = first and last and first.position <= last + 8
+    -- Someone in the middle of a zone, with quests for it in the log, finishes it before going back for a zone they skipped.
+    if first and not last and first.yards == 1e5 and not (G.char.reached and G.char.reached[guide.id:gsub("%d+$", function(n) return n - 1 end)]) then
+        local work, more = 0, 0
+        for _, action in ipairs(list) do
+            if action.position and action.yards < 1e5 then
+                if action.type == "accept" then more = more + 1 else work = work + 1 end
+            end
+        end
+        if work >= 1 and work + more >= 3 then
+            for _, action in ipairs(list) do if action.position and action.yards == 1e5 then action.score, action.late = action.score - 160, true end end
+        end
+    end
     if first and not following and first.yards > 400 then
         for _, action in ipairs(list) do
             if action.position and action.type ~= "accept" and action.yards < 250 then action.score = math.max(action.score, action.type == "turnin" and 299.6 or 299.5) end
