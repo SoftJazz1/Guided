@@ -768,12 +768,14 @@ function Data.TargetFor(id, objective, index)
     local quest = Data.quests[id]
     local targets = Data.Targets(id, quest and quest.map)
     local text = (objective and objective.text or ""):lower()
+    -- The longest name counts: "Frenzied Plaguehound slain" also has "Plaguehound" in it.
+    local best, size = nil, 0
     for _, target in ipairs(targets) do
-        for _, name in ipairs({ target.name or "", target.text or "" }) do
-            if name ~= "" and text:find(name:lower(), 1, true) then return target end
+        for _, name in ipairs({ target.name or "", target.text or "", target.word or "" }) do
+            if #name > size and text:find(name:lower(), 1, true) then best, size = target, #name end
         end
-        if target.word and text:find(target.word, 1, true) then return target end
     end
+    if best then return best end
     -- One goal with several spots: go to the next one still missing.
     if G.Tasks[id] and G.Tasks[id][2] and objective and (objective.numRequired or 0) > 1 then
         return targets[math.min((objective.numFulfilled or 0) + 1, #targets)]

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.3 (beta)
+
+### Fixed
+- **Demon Dogs now leads to the Frenzied Plaguehounds.** When one enemy's name is part of another's, Guided stayed on the wrong one, in the step, the arrow and the target list. Three more quests had the same problem: 564 (Hulking Mountain Lions), 4501 (Frenzied Pterrordax) and 99128 (Murloc Streamrunners).
+
+### Known limits
+- Tested outside the game only so far.
+
 ## 1.8.2 (beta)
 
 ### Fixed
