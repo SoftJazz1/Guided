@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.1 (beta)
+
+### Changed
+- **GuidedAI** no longer just says "Looking it up" while you wait. It tells you what it's up to, such as "Bribing a goblin", with a new line every few seconds.
+
+### Known limits
+- Tested outside the game only so far.
+
 ## 1.7.0 (beta)
 
 ### Added

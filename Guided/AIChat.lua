@@ -100,6 +100,30 @@ local WRONG = {
 
 -- Counts the seconds while something is on its way, never otherwise.
 local watching = false
+-- What it is up to while an answer is on its way: a new line every few seconds, never the same one twice in a row.
+local QUIPS = {
+    "Asking a murloc", "Bribing a goblin", "Consulting the spirits", "Waiting for the zeppelin", "Polymorphing the question", "Pestering Khadgar",
+    "Kiting a devilsaur", "Rolling need on an answer", "Looking for Mankrik's wife", "Untangling a gryphon", "Waking the innkeeper", "Feeding the hunter's pet",
+    "Reading the quest text", "Buffing the whole raid", "Fishing for answers", "Picking the lock", "Stealthing past the elites", "Arguing with a guard",
+    "Dodging Hogger", "Counting to ten with Leeroy", "Waiting on the healer's mana", "Conjuring some water", "Corpse running", "Dusting off old tomes",
+    "Checking behind the waterfall", "Asking for directions in Stonetalon", "Repairing at the anvil", "Sharpening the daggers", "Tracking humanoids", "Herding Tauren",
+    "Decoding Gnomish blueprints", "Defusing a Goblin rocket", "Sobering up a dwarf", "Listening for whispers", "Hearthing back with news", "Summoning a second opinion",
+    "Skinning the details", "Smelting the facts", "Disenchanting nonsense", "Mooncloth is on cooldown", "Outrunning a Fel Reaver", "Escorting the answer, slowly",
+    "Asking in trade chat", "Ignoring trade chat", "Dancing on a mailbox", "Waiting for the boat to Theramore", "Swimming through fatigue", "Praying to Elune",
+    "Dispelling confusion", "Setting up a campfire",
+}
+local EVERY = 5
+local quip, quipAt
+function Chat.Quip()
+    local now = GetTime()
+    if not quip or quipAt < waiting or now - quipAt >= EVERY then
+        local pick = math.random(quip and #QUIPS - 1 or #QUIPS)
+        if quip and pick >= quip then pick = pick + 1 end
+        quip, quipAt = pick, now
+    end
+    return QUIPS[quip]
+end
+
 local function watch()
     if watching then return end
     watching = true
@@ -244,7 +268,7 @@ local function body(flow)
         flow:Gap(10)
     end
     if waiting then
-        flow:Text({ text = ("Looking it up... %d s"):format(GetTime() - waiting), size = Style.size.small, weight = "semibold", color = "accent" })
+        flow:Text({ text = ("%s... %d s"):format(Chat.Quip(), GetTime() - waiting), size = Style.size.small, weight = "semibold", color = "accent" })
         flow:Gap(10)
     end
     if problem then
@@ -299,7 +323,7 @@ function Chat.Draw(newest)
     tab:SetScale(G.settings.scale)
     tab:Color(unread and "raised" or "bg", unread and "success" or "border", 0.96, 1)
     tab.label:Look(nil, nil, unread and "text" or "soft")
-    tab.label:SetText(unread and "GuidedAI has your answer" or "GuidedAI is looking it up")
+    tab.label:SetText(unread and "GuidedAI has your answer" or Chat.Quip() .. "...")
     tab:SetSize(tab.label:GetStringWidth() + 46, 30)
 end
 
