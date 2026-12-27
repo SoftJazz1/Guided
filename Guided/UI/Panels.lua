@@ -411,7 +411,7 @@ function pages.Guide(flow)
     local s = G.settings
     choice(flow, "Guide detail", s, "detail", { { "Beginner", "beginner", "Explains each step, including the basics." }, { "Standard", "normal", "Clear directions with fewer explanations." },
         { "Experienced", "experienced", "Only the essential instructions. Also turns Step explanations off." } }, function() G.SetDetail(s.detail) end)
-    choice(flow, "Zone changes", s, "switching", { { "Ask first", "ask", "Suggests a better zone before switching." }, { "Automatic", "auto", "Moves on to the recommended route by itself." },
+    choice(flow, "Zone changes", s, "switching", { { "Ask first", "ask", "The written route goes on by itself. Other zones are only suggested." }, { "Automatic", "auto", "Moves on to the recommended route by itself." },
         { "Stay here", "manual", "Keeps following your current route." } })
     heading(flow, "Help while playing")
     switches(flow, {

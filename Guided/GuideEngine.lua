@@ -96,14 +96,26 @@ local function gate(guide)
 end
 
 -- Steps the player could do now or is part way through.
+-- A quest only offered now and then is luck: the route never waits for it and never sends anyone to it.
+local function luck(id) return G.Tasks[id] ~= nil and G.Tasks[id].comes ~= nil end
+
+-- Such a quest, or one that only opens after it.
+local function afterLuck(id, depth)
+    if luck(id) then return true end
+    local quest = Data.quests[id]
+    for _, before in ipairs(quest and (depth or 0) < 8 and quest.any or {}) do if afterLuck(before, (depth or 0) + 1) then return true end end
+    return false
+end
+
 local function openSteps(guide)
-    local count, wall = 0, gate(guide)
+    local count, wall, skipped = 0, gate(guide), G.char.skipped
     for position, entry in ipairs(guide.steps) do
         if wall and position >= wall then break end
-        if entry[2] == "accept" and not guideStepDone(entry) then
+        -- What the player skipped isn't left to do. Counting it kept a finished chapter open, with nothing in it to follow.
+        if entry[2] == "accept" and not skipped["accept:" .. entry[1]] and not luck(entry[1]) and not guideStepDone(entry) then
             local quest = Data.quests[entry[1]]
             if quest and not tooHard(guide.strict and 0 or quest.level, Data.Demands(quest.id).group, guide.strict) and not Engine.Held(quest.id) and not Engine.NotYet(quest.id) and Selector.CanAccept(quest) then count = count + 1 end
-        elseif entry[2] == "turnin" and Tracker.log[entry[1]] then
+        elseif entry[2] == "turnin" and Tracker.log[entry[1]] and not skipped[(Tracker.log[entry[1]].ready and "turnin:" or "objective:") .. entry[1]] then
             local quest = Tracker.log[entry[1]]
             local waits = G.Tasks[entry[1]] and G.Tasks[entry[1]].waits
             if quest.failed then waits = true end
@@ -244,7 +256,7 @@ end
 
 -- Worth offering. From 20 on, a quest that can simply be done always is, however far away.
 local function enough(action)
-    if action.beyond then return false end
+    if action.beyond or action.chance then return false end
     -- A goal without a known place is never suggested, not even a class quest. Pick Quest still has it.
     if action.type == "accept" and action.nowhere and not action.position then return false end
     -- Nobody is sent into a dungeon to hand something in unless they want dungeons.
@@ -411,11 +423,18 @@ function Engine.Gather(includeSkipped)
             -- Waiting for a level: any quest beats hunting, unless it is half a world away.
             elseif wall and not here then action.beyond = (Selector.TripMinutes(action.place.map) or 9) > 12 end
         end
+        -- Luck: only a line while you're at the place anyway, unless the player picked it.
+        if action.type == "accept" and not includeSkipped and luck(action.quest) and G.char.following ~= action.quest and Engine.forced ~= action.key then
+            action.chance, action.score, position = true, -1000, nil
+        end
         if position then
             action.guide, action.position = guide, position
             action.score = 300 - position * math.min(1, 150 / #guide.steps)
             local entry = guide.steps[position]
             action.why, action.land, action.note = entry.why, entry.land, entry.note
+        -- Whoever was lucky finishes that chain while still in the zone, even if its chapter is over.
+        elseif order and not action.chance and action.place and action.place.map == State.map and afterLuck(action.quest) and Selector.LevelFit(action.level) > -30 and not action.group then
+            action.score, action.beyond, action.lucky = 299.8, nil, true
         elseif order and mine(action) then action.errand, action.score = true, 299.7
         elseif order and action.place and action.place.map == State.map then
             -- Class quests and rewards close by fit in with the written route.
@@ -519,6 +538,17 @@ local function dress(step)
                     step.nearby[#step.nearby + 1] = { title = other.type == "accept" and ("Pick up “%s”"):format(other.questName) or other.type == "turnin" and ("Hand in “%s”"):format(other.questName) or titles[other.type](other), type = other.type, key = other.key, quest = other.quest,
                         person = other.place.kind == "npc" and other.place.name or nil, prey = other.type == "objective" and other.target ~= nil and KILLED[other.target.type] == true, part = G.Journeys.Tag(other.quest, true) }
                 end
+            end
+        end
+    end
+    -- A quest that takes luck gets a line of its own at the place, and is never a step.
+    for _, other in ipairs(step.place.x and Engine.options or {}) do
+        if other.chance and other.key ~= step.key and other.place.map == State.map and step.place.map == State.map then
+            local c, n, w = API.World(State.map, step.place.x, step.place.y)
+            local c2, n2, w2 = API.World(State.map, other.place.x, other.place.y)
+            local yards = State.DistanceTo(other.place)
+            if n and n2 and c == c2 and (n - n2) ^ 2 + (w - w2) ^ 2 < 400 ^ 2 and yards and yards < 400 then
+                step.nearby[#step.nearby + 1] = { title = ("“%s”, only if %s walks his patrol"):format(other.questName, other.place.name or "the quest giver"), type = "accept", quest = other.quest, key = other.key, chance = true, person = other.place.name }
             end
         end
     end
@@ -648,7 +678,7 @@ local function choose()
         end
         if current and not Engine.rethink then
             for _, action in ipairs(Engine.options) do
-                if action.key == current.key and enough(action) and not tooSoon(action) and not (top.loop and action.type == "turnin" and not action.position) and (action.position or not top.position or begun(action))
+                if action.key == current.key and enough(action) and not tooSoon(action) and not (top.loop and action.type == "turnin" and not action.position) and not (top.lucky and action.place.map ~= State.map) and (action.position or not top.position or begun(action))
                     and (top.score - action.score < 45 or action.type == "objective" and ((action.yards or 999) < 150 or begun(action))) then return action end
             end
         end
@@ -809,9 +839,11 @@ local function suggest()
             if more and not chapter then return Engine.Queue("stretch") end
             if chapter and chapter.map == (G.char.route or State.map) then Engine.Queue("stretch") end
         end
-        if chapter and chapter.map ~= (G.char.route or State.map) and not Engine.declined[chapter.map] then
+        -- Whoever follows the route simply goes on with it: an overlooked question left them with single quests all over the world.
+        local along = chapter and chapter.strict and G.char.chapter and not G.char.picked
+        if chapter and chapter.map ~= (G.char.route or State.map) and (along or not Engine.declined[chapter.map]) then
             local route = Selector.Zone(chapter.map, chapter)
-            if route and G.settings.switching == "auto" then Engine.SetRoute(route.map, true) else Engine.suggestion = route end
+            if route and (along or G.settings.switching == "auto") then Engine.SetRoute(route.map, true) else Engine.suggestion = route end
             return
         end
     end

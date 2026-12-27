@@ -8,13 +8,14 @@
 --   tip             shown on the goal
 --   hover           shown when the mouse is on the quest in the window or on its map pin
 --   rush            a delivery against the clock, with the map it goes to: taken last, then nothing comes before it
---   comes           only offered now and then: this line is shown on the pick-up. Next puts the quest off, and it comes
---                   back once the player is near the place again
+--   comes           only offered now and then, so it takes luck: never a step of the route and nothing waits for it. It is
+--                   a line while the player is at the place anyway. Picked by hand, this text is shown on the pick-up;
+--                   Next puts it off until the player is near the place again
 local _, G = ...
 local HYJAL = 2482
 G.Tasks = {
     -- Patrol and ambush: All The Things and TrinityCore's Classic scripts. Times are from the scripts, so "about".
-    [215] = { comes = "Only offered during his patrol, about every 15 minutes: he walks down the road and two agents attack him. Save him, then talk to him within 2 minutes.\nNot patrolling? Click Next. This comes back when you're near the camp again." },
+    [215] = { hover = "Only offered during his patrol, about every 15 minutes: two agents attack him on the road. Save him, then talk to him within 2 minutes.\nNot there? Just go on.", comes = "Only offered during his patrol, about every 15 minutes: he walks down the road and two agents attack him. Save him, then talk to him within 2 minutes.\nNot patrolling? Click Next. This comes back when you're near the camp again." },
     -- Quest text and objectives: QuestieDB and warcraft.wiki.gg.
     [97329] = { hover = "Zimmix is locked in a cage. The trolls around him drop the key.\nNext, he offers an escort quest." },
     [97331] = { hover = "Escort quest: you walk Zimmix out of the ruins. Clear the way and be ready before you accept." },

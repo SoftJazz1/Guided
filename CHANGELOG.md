@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.8.2 (beta)
+
+### Fixed
+- **Skipping quests no longer sends you all over the world.** Skipped steps still counted as work left, so Guided stayed in a finished chapter and filled in with single quests from everywhere. It now goes on with the route.
+- **The route continues by itself.** The next part of the written route starts without a question you could overlook. "Zone changes: Ask first" now only asks about zones outside the route. "Stay here" works as before.
+- **Jungle Secrets (Stranglethorn) is never a step any more**, because it's only offered during a patrol. You see a line about it while you're at the camp. If you catch it, Guided takes you through the quests it opens; if not, nothing waits for it.
+
+### Known limits
+- Found with a player's report and fixed in the simulator, not confirmed in the game yet.
+- Without the Jungle Secrets chain, Alliance characters do 6 fewer quests and meet about 7 more that are 3 levels above them. Earlier numbers assumed everyone gets that quest.
+
 ## 1.8.1 (beta)
 
 ### Fixed
