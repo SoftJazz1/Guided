@@ -172,15 +172,22 @@ function Panels.Settings(tab)
     f.tab = tab or f.tab or TABS[1]
     f:Show()
     f.Redraw = function() Panels.Settings() end
-    -- Larger text gets a wider window, so all the tabs stay on one row.
+    -- Larger text gets a wider window.
     local width = G.Round(440 * math.max(1, 1 + (G.settings.text - 1) * 0.55))
+    local list = {}
+    for _, name in ipairs(TABS) do
+        local red = name == "Reset"
+        list[#list + 1] = { text = name, kind = f.tab == name and (red and "danger" or "help") or red and "dangerquiet" or "quiet", action = function() Panels.Settings(name) end }
+    end
+    -- And all the tabs stay on one row, whatever their words need in this font.
+    f.tabFlow:Start(width - 36)
+    f.tabFlow:Buttons(list)
+    local need = (#list - 1) * 8 + 4
+    for i = 1, #list do need = need + f.tabFlow.pools.button[i].need end
+    width = math.max(width, math.ceil(need) + 36)
     local inner = width - 36
     f:SetWidth(width)
     f.tabFlow:Start(inner)
-    local list = {}
-    for _, name in ipairs(TABS) do
-        list[#list + 1] = { text = name, kind = f.tab == name and "help" or "quiet", action = function() Panels.Settings(name) end }
-    end
     f.tabFlow:Buttons(list)
     f.tabFlow:Gap(8)
     f.tabFlow:Line()
@@ -224,15 +231,21 @@ local function switches(flow, rows)
     flow:Gap(18)
 end
 -- A row with words on top and one button below them.
-local function act(flow, title, note, button, run)
+local function act(flow, title, note, button, run, kind)
     flow:Open({ pad = 12, padY = 11 })
     flow:Text({ text = title, size = Style.size.small, weight = "semibold" })
     flow:Gap(2)
     flow:Text({ text = note, size = Style.size.small, color = "soft" })
     flow:Gap(9)
-    flow:Buttons({ { text = button, action = run } })
+    flow:Buttons({ { text = button, kind = kind, action = run } })
     flow:Close()
     flow:Gap(8)
+end
+
+-- For parts that aren't in every version of Guided.
+function Panels.AddPage(name, at, page)
+    table.insert(TABS, at, name)
+    pages[name] = function(flow) page(flow, switches, choice, act) end
 end
 
 function pages.Guide(flow)
@@ -242,8 +255,10 @@ function pages.Guide(flow)
     choice(flow, "When another zone suits you better", s, "switching", { { "Ask me", "ask" }, { "Switch for me", "auto" }, { "Stay put", "manual" } })
     switches(flow, {
         { "Help buttons on each step", "Why?, More, and Help me get there.", s, "tips" },
-        { "Town reminders", "Repair, sell and train while you're in town.", s, "checklist" },
-        { "Pin each step on the map", "Replaces your own map pin.", s, "autoPin" },
+        { "On your way", "Quest monsters and items you pass before the next stop.", s, "onTheWay" },
+        { "Town reminders", "Repair, sell, train, and buy what a later quest needs.", s, "checklist" },
+        { "Quest pins on the map", "Blue pins for all your quests. The big one is your current step.", s, "mapPins", G.MapPins.Draw },
+        { "Game's yellow pin too", "Moves it to each step. Replaces your own.", s, "autoPin" },
         { "Update notices", "A chat message when someone in your guild or group has a newer Guided. Shares only your version number.", s, "updates" },
         { "Journey news", "A chat message when you can start an attunement or the tier 0.5 set.", s, "journeyNews" },
         { "Milestones", "A chat message every 10 finished quests.", s, "milestones" },
@@ -281,14 +296,20 @@ function pages.Windows(flow)
     local rows = {
         { "Arrow", "Points to your step. Drag it anywhere.", s, "arrow" },
         { "Target buttons", "Click a name to target it and mark it with a star.", s, "targets" },
+        { "Quest item buttons", "Items you need to use for a quest, one click away.", s, "questItems" },
     }
-    if s.targets and C_Ping then rows[3] = { "Ping targets too", "Also pings what you clicked, if it's alive.", s, "targetPing" } end
+    if s.targets and C_Ping then table.insert(rows, 3, { "Ping targets too", "Also pings what you clicked, if it's alive.", s, "targetPing" }) end
     switches(flow, rows)
     flow:Text({ text = "In the world", weight = "semibold" })
     flow:Gap(7)
     local world = { { "Tags overhead", "Your count, over quest monsters and people. Needs nameplates.", s, "tags" } }
+    if G.Tags.CanSparkle() then table.insert(world, 1, { "Quest item sparkles", "The game's own, on things to loot or use. Switching it off needs a game restart.", s, "sparkles", G.Tags.SetSparkle }) end
+    if G.Tags.CanPoint() then table.insert(world, 1, { "Arrow over quest objects", "Over the closest one around you. Needs “Enable Interact Key” in the game's own Controls options.", s, "objectArrow", G.Tags.Near }) end
     if G.Tags.CanOutline() then table.insert(world, 1, { "Glowing outline", "The game's own, around quest goals, your mouseover and your target.", s, "outline", G.Tags.SetOutline }) end
     switches(flow, world)
+    flow:Text({ text = "The game's own", weight = "semibold" })
+    flow:Gap(7)
+    switches(flow, { { "Hide the game's quest list", "The list on the right, and its buttons on the map. Usable quest items are still in your bags.", s, "hideTracker", function() API.UpdateGameTracker() G.MapPins.Draw() end } })
     if s.arrow then choice(flow, "Arrow size", s, "arrowSize", G.Arrow.sizes) end
     switches(flow, {
         { "Lock everything", "Nothing can be dragged, and clicks go through the arrow.", s, "locked" },
@@ -329,7 +350,7 @@ function pages.Reset(flow, f)
         G.ResetWindow() W.Place(G.Main.frame, "window", 24, -190) W.Place(G.Compact.frame, "compact", 24, -190) changed()
     end)
     act(flow, "Take a break", "Stops the guide until you resume it.", "Pause Guided", function() G.char.paused = true f:Hide() Engine.Refresh() end)
-    act(flow, "Start over", "Clears Guided's notes for this character. It asks first.", "Start over", function() f:Hide() G.Main.Open("reset") end)
+    act(flow, "Start over", "Clears Guided's notes for this character. It asks first.", "Start over", function() f:Hide() G.Main.Open("reset") end, "danger")
 end
 
 ------------------------------------------------------------------------------------------ report

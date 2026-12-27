@@ -126,16 +126,54 @@ function API.TrivialRange(level)
     return level < 10 and 5 or level < 20 and 6 or level < 40 and 8 or 10
 end
 
+-- The game's own quest list on the right. It shows itself again on every quest update, so it is kept inside a
+-- hidden frame instead of being told to hide. Untouched unless the player asks, and never moved during a fight.
+local drawer, trackerHome
+function API.UpdateGameTracker()
+    local tracker, hide = ObjectiveTrackerFrame, G.settings.hideTracker
+    if not (tracker and tracker.SetParent) or not (hide or drawer) or InCombatLockdown() then return end
+    if not drawer then
+        drawer = CreateFrame("Frame", nil, UIParent)
+        drawer:SetAllPoints(UIParent)
+        drawer:Hide()
+        -- The game takes it back when its layout changes.
+        if hooksecurefunc then
+            hooksecurefunc(tracker, "SetParent", function(_, parent)
+                if parent ~= drawer and G.settings.hideTracker then C_Timer.After(0, API.UpdateGameTracker) end
+            end)
+        end
+    end
+    local inside = tracker:GetParent() == drawer
+    if hide and not inside then
+        trackerHome = tracker:GetParent()
+        tracker:SetParent(drawer)
+    elseif not hide and inside then
+        tracker:SetParent(trackerHome or UIParent)
+    end
+end
+
 function API.OpenMap(map)
     if InCombatLockdown and InCombatLockdown() then return false end
     if type(OpenWorldMap) ~= "function" then G.missing.OpenWorldMap = true return false end
     return (pcall(OpenWorldMap, map))
 end
 
-function API.SetPin(map, x, y, title)
+local function tomTom(map, x, y, title)
     if TomTom and TomTom.AddWaypoint then
         pcall(TomTom.AddWaypoint, TomTom, map, x / 100, y / 100, { title = title, persistent = false })
     end
+end
+
+-- Guided's blue pin marks the spot already: only take away a game pin on that same spot, never the player's own.
+function API.UseOwnPin(map, x, y, title)
+    tomTom(map, x, y, title)
+    local point = call("C_Map.GetUserWaypoint")
+    local at = point and point.uiMapID == map and point.position
+    if at and math.abs(at.x * 100 - x) < 0.05 and math.abs(at.y * 100 - y) < 0.05 then call("C_Map.ClearUserWaypoint") end
+end
+
+function API.SetPin(map, x, y, title)
+    tomTom(map, x, y, title)
     if not (UiMapPoint and UiMapPoint.CreateFromCoordinates) then return false end
     if not call("C_Map.CanSetUserWaypointOnMap", map) then return false end
     call("C_Map.SetUserWaypoint", UiMapPoint.CreateFromCoordinates(map, x / 100, y / 100))

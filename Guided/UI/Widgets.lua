@@ -123,10 +123,11 @@ local function tooltip(frame) if frame.tip then W.Tip(frame, frame.tip) end end
 
 ---------------------------------------------------------------------------------------- buttons
 
--- kinds: normal, primary, quiet (no box until hovered), help (accent outline)
+-- kinds: normal, primary, quiet (no box until hovered), help (accent outline), danger (red: clears something), dangerquiet
 local looks = {
     normal = { "raised", "border", "text", 1, 1 }, primary = { "accent", "accent", "bg", 1, 1 },
     quiet = { "raised", "border", "soft", 0, 0 }, help = { "accent", "accent", "accent", 0.12, 0.7 },
+    danger = { "error", "error", "error", 0.12, 0.7 }, dangerquiet = { "error", "error", "error", 0, 0 },
 }
 local function drawButton(b)
     local look = looks[b.kind]
@@ -135,7 +136,8 @@ local function drawButton(b)
     elseif b.over then
         if b.kind == "normal" then fill = "hover"
         elseif b.kind == "quiet" then fillAlpha, color = 1, "text"
-        elseif b.kind == "help" then fillAlpha = 0.24
+        elseif b.kind == "help" or b.kind == "danger" then fillAlpha = 0.24
+        elseif b.kind == "dangerquiet" then fillAlpha = 0.14
         else fillAlpha = 0.86 end
     end
     if b.down and not b.off then fillAlpha = fillAlpha * 0.75 end

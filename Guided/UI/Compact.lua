@@ -26,6 +26,10 @@ function Compact.Create()
     frame.detail:SetWordWrap(false)
     frame.expand = W.IconButton(frame, "expand", "Open the full window", function() G.Main.SetCompact(false) end)
     frame.expand:SetPoint("RIGHT", -10, 0)
+    if G.AIChat then
+        frame.ask = G.AIChat.Button(frame)
+        frame.ask:SetPoint("RIGHT", -38, 0)
+    end
     W.Movable(frame, frame, "compact")
     W.Place(frame, "compact", 24, -190)
     Nav.Watch(function(angle, yards) if frame:IsShown() then Compact.Point(angle, yards) end end)
@@ -46,6 +50,7 @@ function Compact.Point(angle, yards)
             if #parts == 3 then break end
         end
     end
+    if G.Nav.Trip() then parts[#parts + 1] = Travel.Plan(step.place)[1].title end
     if yards then parts[#parts + 1] = Travel.YardsText(yards) end
     if #parts == 0 then parts[1] = step.place.map and G.API.MapName(step.place.map) or step.label end
     frame.detail:SetText(table.concat(parts, "   "))
@@ -60,8 +65,10 @@ function Compact.Draw()
     frame.disc:Set("circle", "raised")
     frame.title:Look()
     frame.detail:Look()
-    frame.title:SetWidth(196)
-    frame.detail:SetWidth(196)
+    local canAsk = G.AIChat and G.AIChat.CanAsk()
+    if frame.ask then frame.ask:SetShown(canAsk) end
+    frame.title:SetWidth(canAsk and 168 or 196)
+    frame.detail:SetWidth(canAsk and 168 or 196)
     frame.detail:SetPoint("TOPLEFT", 54, -(10 + G.Round(20 * grow)))
     frame.title:SetText(G.char.paused and "Paused" or Engine.step.title)
     Compact.Point(Nav.Read())

@@ -17,13 +17,31 @@ local function soon(id, action)
     end)
 end
 
--- Each quest in someone's list is opened once per few seconds, so a refusal can't cause a loop.
+-- Opening a quest from someone's list can get lost, for example right after handing one in or while the game is still
+-- loading. So Guided looks again shortly, but tries at most three times in a few seconds: a refusal can't cause a loop.
+local TRIES, AGAIN = 3, 0.7
+local open = false -- the list is on screen
+local looking = false
+local function lookAgain()
+    if looking then return end
+    looking = true
+    C_Timer.After(AGAIN, function()
+        looking = false
+        if open then G.Safe("quest help", Auto.Gossip) end
+    end)
+end
 local function once(kind, id)
     local key, now = kind .. id, GetTime()
-    if tried[key] and now - tried[key] < 5 then return false end
-    tried[key] = now
+    local one = tried[key]
+    if not one or now - one.first >= 5 then one = { first = now, count = 0 } tried[key] = one end
+    if one.last and now - one.last < AGAIN - 0.1 then lookAgain() return false end
+    if one.count >= TRIES then return false end
+    one.last, one.count = now, one.count + 1
+    lookAgain()
     return true
 end
+function Auto.Opened() open = true Auto.Gossip() end
+function Auto.Closed() open = false end
 
 local function worthTaking(id, trivial, repeatable)
     if trivial or repeatable or not id or id == 0 then return false end
@@ -36,6 +54,7 @@ end
 
 -- Someone offers several things: finished quests first, then new ones.
 function Auto.Gossip()
+    for _, quest in ipairs(C_GossipInfo.GetAvailableQuests() or {}) do G.Engine.Offered(quest.questID) end
     if wants("autoTurnIn") then
         for _, quest in ipairs(C_GossipInfo.GetActiveQuests() or {}) do
             if quest.isComplete and not quest.repeatable and once("turnin", quest.questID) then return C_GossipInfo.SelectActiveQuest(quest.questID) end
@@ -52,6 +71,8 @@ end
 
 -- The same list in the older quest window.
 function Auto.Greeting()
+    open = false
+    for i = 1, GetNumAvailableQuests() do G.Engine.Offered((select(5, GetAvailableQuestInfo(i)))) end
     if wants("autoTurnIn") then
         for i = 1, GetNumActiveQuests() do
             local _, complete = GetActiveTitle(i)
@@ -67,6 +88,8 @@ function Auto.Greeting()
 end
 
 function Auto.Offer()
+    open = false
+    G.Engine.Offered(GetQuestID())
     if not wants("autoAccept") or QuestFlagsPVP() then return end
     -- Quests shared by another player are accepted only while you're in a group.
     if UnitIsPlayer("questnpc") and not IsInGroup() then return end
@@ -80,6 +103,7 @@ local function free()
 end
 
 function Auto.Progress()
+    open = false
     local id = GetQuestID()
     -- Trades you can repeat aren't in the quest log, so they never use up your items by themselves.
     if not wants("autoTurnIn") or not C_QuestLog.IsOnQuest(id) or not IsQuestCompletable() or not free() or G.Journeys.TakesGear(id) then return end
@@ -87,6 +111,7 @@ function Auto.Progress()
 end
 
 function Auto.Reward()
+    open = false
     local choices, id = GetNumQuestChoices(), GetQuestID()
     if not wants("autoTurnIn") or not C_QuestLog.IsOnQuest(id) or choices > 1 or not free() or G.Journeys.TakesGear(id) then return end
     soon(id, function() GetQuestReward(choices) end)

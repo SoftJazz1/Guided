@@ -132,6 +132,7 @@ end
 function Journeys.Start(journey)
     local _, now = Journeys.Status(journey)
     for _, one in ipairs(now) do G.char.unavailable[one.id] = nil for _, kind in ipairs({ "accept", "objective", "turnin" }) do G.char.skipped[kind .. ":" .. one.id] = nil end end
+    G.char.spot = nil
     G.char.journey, G.char.dungeon, G.char.following, G.char.hunt = journey.key, nil, nil, nil
     G.Engine.suggestion = nil
     G.Engine.Rethink("journey")

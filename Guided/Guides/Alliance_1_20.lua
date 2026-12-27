@@ -14,11 +14,11 @@ chapter({
         99131t 99143t 112t 39t 54t 76t 59a 239a 60t 61a 114a 2158t 91723t 91724a 91724o 5545o 91732t 5545t 59t 83t 46a 52t
         91733o 46o 91733t 46t 88o 91724t 91725t 114t 84t 87a 87o 88t 87t 11a 11o 239t 11t
     ]],
+    homes = { { x = 43.8, y = 65.8, map = 1429, name = "Innkeeper Farley", town = "Goldshire", from = "2158t" } },
     why = {
         ["783a"] = "This first quest simply introduces you to the person who gives out most of the work here.",
         ["33o"] = "Wolves roam the grass near the abbey. They leave you alone until you attack, so it's a safe way to practise.",
         ["54a"] = "This sends you to Goldshire, the next town, where new quests are waiting.",
-        ["2158t"] = "This one ends at an inn. Talk to the innkeeper to make it your home, so your Hearthstone brings you back here.",
     },
     land = {
         ["783a"] = "He stands just outside the front of the abbey.",

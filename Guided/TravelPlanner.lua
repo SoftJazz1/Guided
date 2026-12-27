@@ -13,8 +13,9 @@ local function buildGraph()
         table.insert(graph[a], { to = b, edge = edge })
     end
     for _, road in ipairs(G.TravelData.roads) do
-        link(road[1], road[2], { kind = "walk", cost = 1, x = road.x, y = road.y, tip = road.tip })
-        link(road[2], road[1], { kind = "walk", cost = 1 })
+        local gate = road.x and { map = road[1], x = road.x, y = road.y } or nil -- where the road crosses, when known
+        link(road[1], road[2], { kind = "walk", cost = 1, x = road.x, y = road.y, tip = road.tip, gate = gate })
+        link(road[2], road[1], { kind = "walk", cost = 1, gate = gate })
     end
     for _, t in ipairs(G.TravelData.transports) do
         if not t.side or t.side == State.faction then
@@ -114,14 +115,59 @@ function Travel.LearnedHere(guide)
     end
 end
 
-function Travel.FlightOn(map)
+-- A zone's map also shows the flight points just over its borders, such as Everlook on Hyjal's.
+-- Their names end in their own zone: "Everlook, Winterspring".
+local function overBorder(node, map)
+    local mine = API.MapName(map) or ""
+    local town, zone = node:match("^(.-),%s*(.+)$")
+    for _, part in ipairs({ town or node, zone }) do if mine:find(part, 1, true) == 1 then return false end end
+    if not graph then buildGraph() end
+    for other in pairs(graph) do
+        if other ~= map and (API.MapName(other) or ""):find(zone or node, 1, true) == 1 then return true end
+    end
+    return false
+end
+-- Yards between two places in a straight line. Nothing when either is unknown or they are on different continents.
+local function apart(a, b)
+    if not (a and b and a.x and b.x) then return end
+    local land, north, west = API.World(a.map, a.x, a.y)
+    local land2, north2, west2 = API.World(b.map, b.x, b.y)
+    if not (land and land == land2) then return end
+    return math.sqrt((north - north2) ^ 2 + (west - west2) ^ 2)
+end
+-- A flight point the player knows in a zone: the one closest to a place, when one is given.
+function Travel.FlightOn(map, close)
+    local best, least
     for _, node in ipairs(API.Call("C_TaxiMap.GetTaxiNodesForMap", map) or {}) do
         local x, y = node.position and node.position.x, node.position and node.position.y
-        if x and x >= 0 and x <= 1 and y >= 0 and y <= 1 and G.char.flights[node.name] == "known" and not node.isUndiscovered then
-            return { name = node.name, map = map, x = x * 100, y = y * 100 }
+        if x and x >= 0 and x <= 1 and y >= 0 and y <= 1 and G.char.flights[node.name] == "known" and not node.isUndiscovered and not overBorder(node.name, map) then
+            local stop = { name = node.name, map = map, x = x * 100, y = y * 100 }
+            local yards = apart(stop, close) or 1e6
+            if not best or yards < least then best, least = stop, yards end
         end
     end
+    return best
 end
+local function me() return { map = State.map, x = State.x, y = State.y } end
+
+-- Flying is worth it when it leaves clearly less to walk. Unknown distances count as worth it.
+local NEARBY, SAVES = 700, 500
+local function shorter(start, from, to, goal, gate)
+    local direct = apart(start, goal)
+    -- By road when the crossing is known: a straight line may go through a mountain.
+    if direct and gate then direct = math.max(direct, (apart(start, gate) or 0) + (apart(gate, goal) or 0)) end
+    if not direct then return true end
+    return direct > NEARBY and (apart(start, from) or 0) + (apart(to, goal) or 0) + SAVES < direct
+end
+-- Two flight points in the player's own zone that shorten the way to a place there.
+function Travel.Hop(place)
+    if not (place and place.x and State.x and place.map == State.map) or State.inDungeon then return end
+    local start = me()
+    local from, to = Travel.FlightOn(State.map, start), Travel.FlightOn(State.map, place)
+    if from and from.name ~= to.name and apart(start, place) and shorter(start, from, to, place) then return from, to end
+end
+-- Whether that still holds, asked while the arrow moves: after landing it no longer does.
+function Travel.StillHop(hop, place) return State.x ~= nil and shorter(me(), hop.from, hop.to, place) end
 
 ---------------------------------------------------------------------------------- hearthstone
 
@@ -132,6 +178,10 @@ function Travel.Home()
         home.name, home.map = bind, G.Data.MapForAreaName(bind)
     end
     return home.name, home.map
+end
+function Travel.IsHome(town)
+    local bind = API.Call("GetBindLocation")
+    return bind ~= nil and bind:lower() == town:lower()
 end
 function Travel.SetHomeHere()
     G.char.home = { name = API.Call("GetBindLocation") or State.zone, map = State.map }
@@ -242,6 +292,18 @@ local function whereabouts(place, zone)
     return text
 end
 
+-- True when a flight can cover these links of a path: no flight crosses the sea between the continents.
+local function flies(at, path, first, last)
+    local cost, sea = 0, false
+    for i = first, last do
+        cost = cost + path[i].edge.cost
+        if path[i].edge.kind ~= "walk" and path[i].edge.kind ~= "tram" then sea = true end
+    end
+    local here, there = API.World(at, 50, 50), API.World(path[last].to, 50, 50)
+    if here and there then return here == there end
+    return not sea
+end
+
 -- detailed adds what lies along the way, which takes more looking up.
 -- Returns stages, confirmed. confirmed is false when part of it is a best guess.
 function Travel.Plan(place, detailed)
@@ -249,6 +311,10 @@ function Travel.Plan(place, detailed)
     local stages, confirmed = {}, true
     local function add(icon, title, text, target)
         stages[#stages + 1] = { icon = icon, title = title, text = text, place = target }
+    end
+    local function fly(from, to)
+        add("walk", "Go to the flight master", from.name, from)
+        add("flight", "Fly to " .. to.name, "Right-click the flight master and pick this stop on the map. The ride is automatic.")
     end
     local zone = API.MapName(place.map) or "the next zone"
     if State.map and State.map ~= place.map then
@@ -261,14 +327,25 @@ function Travel.Plan(place, detailed)
                 path, cost = rest, homeCost
             end
         end
-        local fromFlight = #stages == 0 and Travel.FlightOn(State.map)
-        local toFlight = fromFlight and Travel.FlightOn(place.map)
-        if toFlight and path and cost > 1 then
-            add("walk", "Go to the flight master", fromFlight.name, fromFlight)
-            add("flight", "Fly to " .. toFlight.name, "Right-click the flight master and pick this stop on the map. The ride is automatic.")
-        elseif path then
-            local at = State.map
-            for _, link in ipairs(path) do
+        if path then
+            local at, index = #stages > 0 and homeMap or State.map, 1
+            while index <= #path do
+                -- The longest flight from here. To a neighbouring zone only when it leaves less to walk.
+                local start = at == State.map and me() or nil
+                local from, last, to = Travel.FlightOn(at, start), nil, nil
+                for j = from and #path or 0, index, -1 do
+                    local goal = j == #path and place or nil
+                    if flies(at, path, index, j) then to = Travel.FlightOn(path[j].to, goal) end
+                    if to and j == index and not shorter(start, from, to, goal, path[j].edge.gate) then to = nil end
+                    if to then last = j break end
+                end
+                if last then
+                    fly(from, to)
+                    at, index = path[last].to, last + 1
+                end
+                local link = path[index]
+                if not link then break end
+                index = index + 1
                 local name, edge = API.MapName(link.to) or "the next zone", link.edge
                 if edge.kind == "walk" then
                     local way = at == State.map and #path == 1 and Travel.Direction(place)
@@ -286,6 +363,9 @@ function Travel.Plan(place, detailed)
             confirmed = false
             add("map", "Find your way to " .. zone, "I don't have a confirmed route from here. Open your map to see where it is, or ask a city guard.")
         end
+    else
+        local from, to = Travel.Hop(place)
+        if from then fly(from, to) stages[1].hop = { from = from, to = to } end
     end
     local way, yards = Travel.Direction(place)
     if place.dungeon then

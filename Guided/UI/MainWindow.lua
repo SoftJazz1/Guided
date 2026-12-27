@@ -5,9 +5,9 @@ local Data = G.Data
 local Style, W, Text = G.Style, G.W, G.StepText
 local Main = { open = {} }
 G.Main = Main
-local frame, distance, arrow, respawn
+local frame, distance, arrow, respawn, stop -- stop: how far the first stop of a trip is
 
-local icons = { accept = "accept", turnin = "turnin", flight = "flight", level = "star", dead = "ghost", finished = "flag", data = "bag", tidy = "bag", loading = "logo", dungeon = "fight" }
+local icons = { accept = "accept", turnin = "turnin", flight = "flight", home = "home", spot = "pin", level = "star", dead = "ghost", finished = "flag", data = "bag", tidy = "bag", loading = "logo", dungeon = "fight" }
 local targetIcons = { kill = "fight", loot = "bag", gather = "bag", buy = "bag", use = "target", talk = "talk", visit = "pin" }
 function Main.IconFor(step)
     return step.type == "objective" and (targetIcons[step.target and step.target.type] or "target") or icons[step.type] or "target"
@@ -111,11 +111,28 @@ local function card(flow, step, reviewing)
     end
     flow:Gap(12)
     progressRows(flow, step)
+    for _, item in ipairs(not reviewing and G.Safe("quest items", G.Targets.Items) or {}) do
+        if item.current then
+            flow:Icon("bag", 14, "warning", 0, 1)
+            flow:Text({ text = "Use: " .. item.name, size = Style.size.small, weight = "semibold", color = "warning", indent = 21 })
+            flow:Gap(10)
+        end
+    end
     for _, line in ipairs(step.warnings) do warning(flow, line) end
     if step.place.x then
         flow:Icon("pin", 14, "muted", 0, 1)
         flow:Text({ text = ("%.1f, %.1f"):format(step.place.x, step.place.y), size = Style.size.small, weight = "semibold", align = "RIGHT", float = true })
         flow:Text({ text = API.MapName(step.place.map) or "", size = Style.size.small, color = "soft", indent = 21, right = 86 })
+        flow:Gap(12)
+    end
+    if Nav.Trip() and not (extras() and Main.open.travel) then
+        -- The arrow is about the first stop, so say which one it is.
+        local stages, rest = Travel.Plan(step.place), {}
+        for i = 2, #stages - 1 do rest[#rest + 1] = stages[i].title end
+        flow:Icon(stages[1].icon, 14, "accent", 0, 1)
+        stop = flow:Text({ text = " ", size = Style.size.small, weight = "semibold", align = "RIGHT", float = true })
+        flow:Text({ text = "First: " .. stages[1].title, size = Style.size.small, weight = "semibold", indent = 21, right = 60 })
+        if #rest > 0 then flow:Gap(4) flow:Text({ text = "Then: " .. table.concat(rest, ", ") .. ".", size = Style.size.small, color = "soft", indent = 21 }) end
         flow:Gap(12)
     end
     if step.type == "dungeon" then
@@ -139,6 +156,9 @@ local function card(flow, step, reviewing)
             not step.hunting and { text = "Choose where to go", icon = "map", kind = step.place.x and "normal" or "primary", action = function() G.Panels.Routes() end } or false,
             step.hunting and { text = "Stop hunting", action = Engine.StopHunting } or false,
             Engine.onlySkipped and { text = "Bring back skipped", action = Engine.RestoreSkipped } or false })
+    elseif step.type == "spot" then
+        flow:Buttons({ { text = "Done here", icon = "logo", kind = "primary", tip = "Goes back to what Guided was doing", action = Engine.EndSpot },
+            { text = "Show on Map", icon = "map", action = Nav.ShowOnMap } })
     elseif step.type ~= "loading" then
         flow:Buttons({
             step.type ~= "tidy" and { text = "Show on Map", icon = "map", kind = "primary", off = not step.place.x, action = Nav.ShowOnMap } or false,
@@ -158,7 +178,7 @@ local function card(flow, step, reviewing)
         flow:Buttons({
             { text = "Skip for now", action = function() Main.open.more = false Main.TrySkip() end },
             { text = "Do something else", action = go("choices") },
-            step.type == "accept" and { text = "It isn't here", tip = "Hide this quest and pick another", action = function() Main.open.more = false Engine.MarkMissing(id) end } or false,
+            step.type == "accept" and { text = "It isn't here", tip = Engine.CanTellMissing(step) and "Hide this quest and pick another" or "Go to the spot first", off = not Engine.CanTellMissing(step), action = function() Main.open.more = false Engine.MarkMissing(id) end } or false,
             { text = "I've already done this", tip = "Use this if Guided missed it", action = function() Main.open.more = false Engine.MarkDone(id) end },
         })
     end
@@ -260,6 +280,27 @@ function views.step(flow)
         end
         flow:Close()
     end
+    if G.char.following and not G.char.spot and not reviewing then
+        flow:Gap(10)
+        flow:Open({ pad = 12, padY = 10 })
+        flow:Text({ text = "You're staying with one quest.", size = Style.size.small, color = "soft" })
+        flow:Gap(9)
+        flow:Buttons({ { text = "Back to the route", icon = "logo", action = Engine.Unfollow } })
+        flow:Close()
+    end
+    local passing = not reviewing and G.Safe("on the way", G.Way.Passing, step) or {}
+    if #passing > 0 then
+        flow:Gap(10)
+        flow:Open({ pad = 12, padY = 10 })
+        flow:Text({ text = "ON YOUR WAY", size = Style.size.label, weight = "semibold", color = "muted" })
+        for _, goal in ipairs(passing) do
+            flow:Gap(6)
+            flow:Icon(targetIcons[goal.type] or "target", 13, "soft", 0, 1)
+            if goal.amount then flow:Text({ text = goal.amount, size = Style.size.small, weight = "semibold", align = "RIGHT", float = true }) end
+            flow:Text({ text = goal.title, size = Style.size.small, color = "soft", indent = 21, right = 48 })
+        end
+        flow:Close()
+    end
     local town = not reviewing and Help.TownList()
     if town then
         flow:Gap(10)
@@ -282,10 +323,10 @@ function views.step(flow)
         flow:Close()
     end
     if reviewing then return end
-    Nav.stage = nil
+    Nav.stage, Nav.hop = nil, nil
     if step.place.map then
         local stages, confirmed = Travel.Plan(step.place, extras() and Main.open.travel)
-        Nav.stage = stages[1] and stages[1].place
+        Nav.stage, Nav.hop = stages[1] and stages[1].place, stages[1] and stages[1].hop
         Main.drawnAt = extras() and Main.open.travel and State.north and { State.north, State.west } or nil
         if extras() then flow:Gap(10) end
         if extras() and section(flow, "travel", "walk", "Help me get there") then
@@ -365,7 +406,7 @@ function views.lost(flow)
     if step.quest and not G.settings.tips then
         -- These live under "More" when the extra help is on.
         flow:Gap(8)
-        flow:Buttons({ step.type == "accept" and { text = "It isn't here", tip = "Hide this quest and pick another", action = function() Main.view = "step" Engine.MarkMissing(step.quest) end } or false,
+        flow:Buttons({ step.type == "accept" and { text = "It isn't here", tip = Engine.CanTellMissing(step) and "Hide this quest and pick another" or "Go to the spot first", off = not Engine.CanTellMissing(step), action = function() Main.view = "step" Engine.MarkMissing(step.quest) end } or false,
             { text = "I've already done this", tip = "Use this if Guided missed it", action = function() Main.view = "step" Engine.MarkDone(step.quest) end } })
     end
     flow:Gap(12)
@@ -465,7 +506,7 @@ function views.reset(flow)
     flow:Gap(7)
     flow:Text({ text = "This clears Guided's notes: skipped steps, chosen route and learned tips. Your real quests are not touched.", color = "soft" })
     flow:Gap(12)
-    flow:Buttons({ { text = "Keep everything", kind = "primary", action = go("step") }, { text = "Start over", action = function() G.ResetCharacter() Main.view = "setup" Engine.Rethink("reset") end } })
+    flow:Buttons({ { text = "Keep everything", kind = "primary", action = go("step") }, { text = "Start over", kind = "danger", action = function() G.ResetCharacter() Main.view = "setup" Engine.Rethink("reset") end } })
 end
 
 -- First run: six quick questions, then straight to the first step.
@@ -483,13 +524,14 @@ function views.setup(flow)
     end
     flow:Text({ text = "Welcome!", size = 20, weight = "bold" })
     flow:Gap(6)
-    flow:Text({ text = "I'll show you one thing to do at a time. Six quick questions first. You can change these later.", color = "soft" })
+    flow:Text({ text = "I'll show you one thing to do at a time. Seven quick questions first. You can change these later.", color = "soft" })
     flow:Gap(16)
     question("Have you played before?", { { "I'm new", "beginner" }, { "A little", "normal" }, { "A lot", "experienced" } }, G.settings.detail, G.SetDetail)
     question("Want extra help on screen?", { { "Yes, show help", true }, { "Keep it simple", false } }, G.settings.tips, function(v) G.settings.tips = v end)
     question("Who are you playing with?", { { "On my own", false }, { "With someone", true } }, G.char.prefs.group, function(v) G.char.prefs.group = v end)
     question("How big should the arrow be?", G.Arrow.sizes, G.settings.arrowSize, function(v) G.settings.arrow, G.settings.arrowSize = true, v end)
     question("Should I accept quests for you?", { { "No, I'll do it", false }, { "Yes, accept them", true } }, G.settings.autoAccept, function(v) G.settings.autoAccept = v end)
+    question("Hide the game's own quest list?", { { "No, keep it", false }, { "Yes, hide it", true } }, G.settings.hideTracker, function(v) G.settings.hideTracker = v API.UpdateGameTracker() G.MapPins.Draw() end)
     question("Is this text easy to read?", { { "Yes", 1 }, { "Make it bigger", 1.2 } }, G.settings.text, function(v) G.settings.text = v end)
     flow:Buttons({ { text = "Show me what to do", kind = "primary", action = function() G.char.setup = true Main.view = "step" Engine.Rethink("setup") end } })
 end
@@ -514,6 +556,10 @@ local function build()
     frame.min:SetPoint("RIGHT", -10, 0)
     frame.gear = W.IconButton(head, "gear", "Settings", function() G.Panels.Settings() end)
     frame.gear:SetPoint("RIGHT", -38, 0)
+    if G.AIChat then
+        frame.ask = G.AIChat.Button(head, true)
+        frame.ask:SetPoint("RIGHT", -70, 0)
+    end
     frame.pick = W.Button(head)
     W.Movable(frame, head, "window")
 
@@ -574,7 +620,9 @@ local function build()
         local wait = step and step.type == "objective" and G.Stats.RespawnText(step.target)
         if (wait and true or false) ~= Main.waiting then Main.waiting = wait and true or false return Main.Draw() end
         if respawn and wait then respawn.label:SetText(wait) end
-        distance.label:SetText(yards and Travel.YardsText(yards) or Nav.IsFar() and "Far away" or "")
+        local _, onWay = Nav.Place()
+        distance.label:SetText((onWay or Nav.IsFar()) and "Far away" or yards and Travel.YardsText(yards) or "")
+        if stop then stop.label:SetText(onWay and yards and Travel.YardsText(yards) or "") end
     end)
 end
 
@@ -605,22 +653,37 @@ function Main.Draw()
     frame.badge:SetSize(frame.level:GetStringWidth() + 16, 20 * math.max(1, G.settings.text))
     frame.badge:SetPoint("LEFT", frame.title, "RIGHT", 10, 0)
     frame.grip:SetShown(not G.settings.locked)
-    -- Words when there's room between the level and the cog, otherwise just the icon.
-    local room = G.settings.width - 41 - frame.title:GetStringWidth() - 10 - frame.badge:GetWidth() - 64 - 16
-    local pick = { text = "Pick Quest", icon = "list", kind = view == "pick" and "help" or "normal", tip = "Choose a quest from your log or this zone", action = function() go(Main.view == "pick" and "step" or "pick")() end }
-    frame.pick:Setup(pick)
-    if frame.pick.need > room then pick.icon = nil frame.pick:Setup(pick) end
-    if frame.pick.need > room then pick.icon, pick.text = "list", nil frame.pick:Setup(pick) end
+    local canAsk = G.AIChat and G.AIChat.CanAsk()
+    if frame.ask then
+        frame.ask:SetShown(canAsk)
+        frame.ask:Fit()
+    end
+    -- "Pick Quest" matters more than the level: the badge shrinks to the number, then goes, before the button loses its words.
+    local pick = { kind = view == "pick" and "help" or "normal", tip = "Choose a quest from your log or this zone", action = function() go(Main.view == "pick" and "step" or "pick")() end }
+    local space = (canAsk and -frame.ask:GetWidth() - 6 or 0) + G.settings.width - 41 - frame.title:GetStringWidth() - 64 - 16
+    local function fits(icon, text)
+        pick.icon, pick.text = icon, text
+        frame.pick:Setup(pick)
+        for _, level in ipairs({ "Level " .. State.level, tostring(State.level) }) do
+            frame.level:SetText(level)
+            frame.badge:SetWidth(frame.level:GetStringWidth() + 16)
+            frame.badge:Show()
+            if frame.pick.need + 10 + frame.badge:GetWidth() <= space then return true end
+        end
+        frame.badge:Hide()
+        return frame.pick.need <= space
+    end
+    if not fits("list", "Pick Quest") and not fits(nil, "Pick Quest") then fits("list") end
     frame.pick:SetSize(frame.pick.need, math.max(24, 20 * G.settings.text))
     frame.pick:ClearAllPoints()
-    frame.pick:SetPoint("RIGHT", frame.gear, "LEFT", -6, 0)
+    frame.pick:SetPoint("RIGHT", canAsk and frame.ask or frame.gear, "LEFT", -6, 0)
     frame.pick:SetShown(view ~= "setup" and view ~= "reset" and not G.char.paused)
 
     local info, top = frame.infoFlow, 48
     info:Start(inner)
     if view ~= "setup" and view ~= "reset" then
         local route = Engine.RouteInfo()
-        -- Where the player is, and how far along. The route's own name is in the tooltip: some of its steps are in other zones.
+        -- Where the player is, or the route when that is about another zone, and how far along. The route's own name is in the tooltip: some of its steps are in other zones.
         info:Open({ pad = 10, padY = 7, fill = "surface", edgeAlpha = 0.8, hot = "raised", tip = (route.name or route.zone) .. (route.chosen and "\nYour chosen route: " .. route.chosen or "") .. "\nClick to choose a different route", action = function() G.Panels.Routes() end })
         info:Icon("chevron_right", 13, "muted", info.box.width - 13, 0)
         if route.total > 0 then
@@ -628,7 +691,7 @@ function Main.Draw()
             local count = route.guide and math.min(route.done + 1, route.total) or route.done
             info:Text({ text = ("%s %d of %d"):format(unit, count, route.total), size = Style.size.label, color = "muted", align = "RIGHT", right = 18, float = true })
         end
-        info:Text({ text = route.journey and route.name or State.zone or route.zone, size = Style.size.label, color = "muted", right = 138, single = true })
+        info:Text({ text = route.journey and route.name or route.guide and route.map ~= State.map and route.zone .. " route" or State.zone or route.zone, size = Style.size.label, color = "muted", right = 138, single = true })
         info:Gap(7)
         info:Bar(route.total > 0 and route.done / route.total or 0, "accent", 4)
         info:Close()
@@ -639,7 +702,7 @@ function Main.Draw()
 
     frame.flow:Start(inner)
     frame.flow.box.x = Style.pad
-    distance, arrow, respawn, Main.drawnAt = nil, nil, nil, nil
+    distance, arrow, respawn, stop, Main.drawnAt = nil, nil, nil, nil, nil
     views[view](frame.flow)
     local content = frame.flow:Finish() + 4
 
@@ -647,7 +710,7 @@ function Main.Draw()
     foot:Start(inner)
     if view == "step" then
         local reviewing = Engine.reviewing
-        local quest = Engine.step and (Engine.step.quest or Engine.step.type == "flight")
+        local quest = Engine.step and (Engine.step.quest or Engine.step.type == "flight" or Engine.step.type == "home" or Engine.step.type == "spot")
         foot:Buttons({
             { text = "Back", icon = "chevron_left", kind = "quiet", off = #Engine.history == 0 or reviewing == 1, tip = "Look at the step before this", action = Engine.Back },
             { text = "I'm Lost", icon = "help", kind = "help", action = function() Main.tip, Engine.reviewing = nil, nil go("lost")() end },
@@ -708,4 +771,5 @@ G.On("STEP", function()
     G.Arrow.Draw()
     G.Targets.Draw()
     G.Safe("tags", G.Tags.Draw)
+    G.Safe("map pins", G.MapPins.Draw)
 end)

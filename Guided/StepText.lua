@@ -76,6 +76,12 @@ function make.flight(step, detail)
     if detail == "normal" then return words end
     return words .. " Right-click them. You can only fly to places you've visited on foot, so it saves a long walk later."
 end
+function make.home(step, detail)
+    if detail == "experienced" then return ("Talk to %s and make %s your home."):format(step.place.name, step.town) end
+    local words = ("Talk to %s and choose to make this inn your home."):format(step.place.name)
+    if detail == "normal" then return words end
+    return words .. (" Your Hearthstone then brings you back to %s. This step goes away once it's set."):format(step.town)
+end
 function make.level(step, detail)
     local spot = step.place
     if spot and spot.name then
@@ -86,6 +92,7 @@ function make.level(step, detail)
     if detail == "experienced" then return ("Reach level %d."):format(step.goal) end
     return ("Your next quest opens at level %d. Defeat enemies around your level nearby. Ones with a green or yellow level number are best."):format(step.goal)
 end
+function make.spot() return "From GuidedAI. Guided carries on when you're done here." end
 function make.tidy(step, detail)
     local names = {}
     for i, action in ipairs(step.drop) do names[i] = "“" .. action.questName .. "”" end
@@ -139,6 +146,10 @@ function Text.Why(step)
         out[#out + 1] = "This quest is already in your log, so finishing it moves you forward."
     elseif step.type == "flight" then
         out[#out + 1] = "Once you know this stop you can fly here from other flight masters."
+    elseif step.type == "spot" then
+        out[#out + 1] = "You asked GuidedAI where this is."
+    elseif step.type == "home" then
+        out[#out + 1] = "Your route comes back here later, and the Hearthstone saves that trip."
     elseif step.type == "dungeon" then
         out[#out + 1] = "Several quests finish in one visit, so a dungeon gives a lot of experience at once."
     elseif step.type == "level" then

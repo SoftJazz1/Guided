@@ -11,7 +11,22 @@ function Nav.Place()
     -- When the goal is in another zone, point at this stage of the trip if it has a spot.
     local place = step.place
     if State.map ~= place.map and Nav.stage and Nav.stage.map == State.map then return Nav.stage, true end
+    -- In the same zone it can still be quicker to fly first.
+    if State.map == place.map and Nav.hop and G.Travel.StillHop(Nav.hop, place) then return Nav.hop.from, true end
     return place
+end
+
+-- True when the step itself is in another zone, whatever the arrow points at on the way there.
+function Nav.Elsewhere()
+    local place = G.Engine.step and G.Engine.step.place
+    if not (place and place.map and State.map) or place.map == State.map or State.inDungeon then return false end
+    local yards = State.DistanceTo(place)
+    return not yards or yards > 700
+end
+
+-- True when getting there takes more than walking up to it, so the card names the first stop.
+function Nav.Trip()
+    return Nav.Elsewhere() or G.Travel.Hop(G.Engine.step and G.Engine.step.place) ~= nil
 end
 
 -- True when the goal is in another zone and there is no closer spot to point at first.
@@ -51,7 +66,12 @@ function Nav.SetActive(on) ticker:SetShown(on) end
 function Nav.ShowOnMap()
     local place = Nav.Place()
     if not (place and place.x) then return false end
-    local pinned = API.SetPin(place.map, place.x, place.y, place.name)
+    local pinned = G.MapPins.On() and not G.settings.autoPin
+    if pinned then
+        API.UseOwnPin(place.map, place.x, place.y, place.name)
+    else
+        pinned = API.SetPin(place.map, place.x, place.y, place.name)
+    end
     local opened = API.OpenMap(place.map)
     if not opened then
         G.Print(("%s: %s  %.1f, %.1f"):format(place.name or "Destination", API.MapName(place.map) or "", place.x, place.y))

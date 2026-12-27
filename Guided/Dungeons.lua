@@ -158,6 +158,7 @@ function Dungeons.Start(trip)
     local run = { name = trip.name, door = { map = trip.door.map, x = trip.door.x, y = trip.door.y }, quests = {}, total = 0 }
     -- Whatever opens another quest is finished before going in. Written as "q56" so the saved file stays a plain list of names.
     for id in pairs(trip.quests) do run.quests["q" .. id], run.total = trip.main[id] and not trip.unlocks[id] and "main" or "first", run.total + 1 end
+    G.char.spot = nil
     G.char.dungeon, G.char.following, G.char.hunt = run, nil, nil
     G.Engine.suggestion = nil
     G.Engine.Rethink("dungeon trip")

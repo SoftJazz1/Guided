@@ -9,6 +9,7 @@ local HORDE = { [2] = true, [5] = true, [6] = true, [8] = true, [96] = true }
 --   strict             planned as one journey: chapters in order, and "L31" in the order means be level 31 before going on
 --   why, land, notes   { ["244a"] = "..." }: the reason, a landmark (both for beginners), and a line everyone sees
 --   join               only for characters who start following the route at this level or later
+--   homes              { x, y, map, name, town, from, to }: an inn to set the Hearthstone at, a step of its own from one step until another
 --   flights            { x, y, the step it comes before, zone if not the chapter's }
 local kinds = { a = "accept", o = "objective", t = "turnin" }
 local count = 0
@@ -18,6 +19,9 @@ local function parse(data, races)
     data.races, data.version, data.steps, data.why = data.races or races, 1, {}, data.why or {}
     data.parts, data.gates = {}, {}
     for _, stop in ipairs(data.flights or {}) do stop[3] = stop[3]:gsub("(%d+)([aot])", function(id, kind) return kinds[kind] .. ":" .. id end) end
+    for _, home in ipairs(data.homes or {}) do
+        for _, key in ipairs({ "from", "to" }) do home[key] = home[key] and home[key]:gsub("(%d+)([aot])", function(id, kind) return kinds[kind] .. ":" .. id end) end
+    end
     for line in data.order:gmatch("[^\n]+") do
         -- "# Name" starts a named part of a long chapter.
         local part = line:match("^%s*#%s*(.-)%s*$")

@@ -1,0 +1,512 @@
+# GuidedAI helper. Guided draws a question as small colored squares in the top-left corner of the game window. This script
+# reads them, asks your own Claude Code or Codex (GPT), and writes the answer into the GuidedAI_ addon folders for the game to load.
+#
+# What it can and can't do:
+#   - it looks at that corner only, and only while the game window is the one showing there
+#   - it presses no keys, moves no mouse, and doesn't touch the game's memory, files or connection
+#   - it writes only to Interface\AddOns\GuidedAI_* and %LOCALAPPDATA%\GuidedAI (and a desktop shortcut, plus one in your Startup folder if you switch on Start with Windows)
+#   - the AI runs locked: it can search the web and use the quest facts, and nothing else (see $Lock and $GptOff)
+# Adapted from "WoW AI" by chelinho139 (MIT license, see THIRD-PARTY-LICENSE.txt).
+param(
+    [string]$AddOns = (Split-Path (Split-Path $PSScriptRoot)),
+    [string]$Data = (Join-Path $env:LOCALAPPDATA 'GuidedAI'),
+    [string]$Claude = '',  # tests: where the programs are, or none
+    [string]$Gpt = '',
+    [string]$Image = '',   # tests: read this picture instead of the screen
+    [string]$Game = '',    # tests: pretend this game is running
+    [int]$Seconds = 0,     # tests: stop after this long
+    [string]$Startup = [Environment]::GetFolderPath('Startup'),
+    [switch]$NoShortcut,
+    [switch]$Quiet         # start minimized
+)
+$ErrorActionPreference = 'Stop'
+$Slots, $Signals, $Wait = 60, 300, 180
+$Tools = 'WebSearch,Read,Grep,Glob'
+# --restricted: no commands, no settings, plugins or hooks of yours, and files only from the facts folder.
+# --strict-mcp-config: none of your connected services, such as mail. dontAsk: whatever isn't listed is refused.
+$Lock = @('--restricted', '--strict-mcp-config', '--disable-slash-commands', '--tools', $Tools, '--allowedTools', $Tools,
+    '--disallowedTools', 'Bash,PowerShell,Edit,Write,NotebookEdit,WebFetch,Agent', '--permission-mode', 'dontAsk')
+# Codex has no list of allowed tools, so everything that could touch the PC or an account is switched off, your own settings
+# are ignored, and what is left can't write. It can't read files either: the helper looks the quest facts up for it.
+$GptOff = 'shell_tool', 'unified_exec', 'apps', 'plugins', 'remote_plugin', 'hooks', 'multi_agent', 'view_image', 'image_generation', 'computer_use',
+    'browser_use', 'browser_use_external', 'in_app_browser', 'goals', 'memories', 'js_repl', 'workspace_dependencies', 'skill_mcp_dependency_install'
+$GptLock = @('--ignore-user-config', '--ignore-rules', '--skip-git-repo-check', '--json', '-c', 'sandbox_mode="read-only"', '-c', 'approval_policy="never"',
+    '-c', 'web_search="live"', '-c', 'model_reasoning_effort="low"', '-c', 'project_doc_max_bytes=0')
+
+Add-Type -AssemblyName System.Drawing
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+using System; using System.Drawing; using System.Drawing.Imaging; using System.Runtime.InteropServices; using System.Text;
+public class GuidedStrip {
+    const int Cell = 4, Row = 200, Rows = 48;
+    [StructLayout(LayoutKind.Sequential)] public struct P { public int X, Y; }
+    [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref P p);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(P p);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint how);
+    public static void Aware() { SetProcessDPIAware(); }
+    public int Id; public string Text;
+    static bool Shows(IntPtr game, int x, int y) { P p; p.X = x; p.Y = y; return GetAncestor(WindowFromPoint(p), 2) == game; }
+    static Bitmap Grab(int x, int y, int w, int h) {
+        var b = new Bitmap(w, h, PixelFormat.Format32bppRgb);
+        using (var g = Graphics.FromImage(b)) g.CopyFromScreen(x, y, 0, 0, b.Size);
+        return b;
+    }
+    // Another window over that corner is never read.
+    public static GuidedStrip FromScreen(IntPtr game) {
+        if (IsIconic(game)) return null;
+        P p; p.X = 0; p.Y = 0;
+        if (!ClientToScreen(game, ref p) || !Shows(game, p.X + 2, p.Y + 2)) return null;
+        try {
+            using (var b = Grab(p.X, p.Y, 6 * Cell, Cell)) if (!Marked(b)) return null;
+            int w = Row * Cell, h = Rows * Cell;
+            if (!Shows(game, p.X + w - 2, p.Y + 2) || !Shows(game, p.X + 2, p.Y + h - 2) || !Shows(game, p.X + w - 2, p.Y + h - 2)) return null;
+            using (var b = Grab(p.X, p.Y, w, h)) return Decode(b);
+        } catch (System.ComponentModel.Win32Exception) { return null; }
+    }
+    public static GuidedStrip FromFile(string file) { using (var b = new Bitmap(file)) return Decode(b); }
+    static int Value(Color c) { return (c.R >= 128 ? 4 : 0) + (c.G >= 128 ? 2 : 0) + (c.B >= 128 ? 1 : 0); }
+    static bool Marked(Bitmap b) {
+        int all = 0;
+        for (int i = 0; i < 6; i++) all = all * 8 + Value(b.GetPixel(i * Cell + Cell / 2, Cell / 2));
+        return all >> 2 == 0xC71B;
+    }
+    static GuidedStrip Decode(Bitmap b) {
+        if (b.Width < Row * Cell || b.Height < Rows * Cell || !Marked(b)) return null;
+        var bytes = new byte[Row * Rows * 3 / 8]; int n = 0, held = 0, bits = 0, need = 6;
+        for (int i = 0; i < Row * Rows && n < need; i++) {
+            held = held * 8 + Value(b.GetPixel(i % Row * Cell + Cell / 2, i / Row * Cell + Cell / 2)); bits += 3;
+            if (bits < 8) continue;
+            bits -= 8; bytes[n++] = (byte)(held >> bits); held &= (1 << bits) - 1;
+            if (n == 6) { need = 8 + bytes[4] * 256 + bytes[5]; if (need > bytes.Length) return null; }
+        }
+        if (n < need) return null;
+        int s = 0, t = 0;
+        for (int i = 2; i < need - 2; i++) { s = (s + bytes[i]) % 255; t = (t + s) % 255; }
+        if (bytes[need - 2] != s || bytes[need - 1] != t) return null;
+        return new GuidedStrip { Id = bytes[2] * 256 + bytes[3], Text = Encoding.UTF8.GetString(bytes, 6, need - 8) };
+    }
+    // The quest lines that fit a question best: rare words count most, then quests Guided named, then the player's zone.
+    static readonly string Common = " the and for are you what where who how when which can does this that with from there next should have get need want quest quests near here level player inside about them they his her will was not any all out one two more tell give gives find guided step route done log ready hand your now ";
+    static System.Collections.Generic.HashSet<string> Words(string s) {
+        var o = new System.Collections.Generic.HashSet<string>();
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches((s ?? "").ToLowerInvariant().Replace("'", "").Replace("\u2019", ""), @"[\p{L}\d]{2,}")) if (Common.IndexOf(" " + m.Value + " ") < 0) o.Add(m.Value);
+        return o;
+    }
+    public static string Look(string[] lines, string question, string before, string game) {
+        var sets = new System.Collections.Generic.List<System.Collections.Generic.HashSet<string>>(); var seen = new System.Collections.Generic.Dictionary<string, int>();
+        foreach (var l in lines) { var w = Words(l); sets.Add(w); foreach (var x in w) { int n; seen.TryGetValue(x, out n); seen[x] = n + 1; } }
+        var zone = System.Text.RegularExpressions.Regex.Match(game ?? "", @"Where: ([^\d(\n]+)"); var lev = System.Text.RegularExpressions.Regex.Match(game ?? "", @"level (\d+)");
+        var named = new System.Collections.Generic.HashSet<string>(); foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(game ?? "", @"\((?:quest )?(\d{1,6})")) named.Add(m.Groups[1].Value);
+        bool around = System.Text.RegularExpressions.Regex.IsMatch(question ?? "", @"(?i)\b(near|nearby|here|around|zone|next|now|close|closest)\b");
+        var ask = Words(question); var old = Words(before); var place = Words(zone.Success ? zone.Groups[1].Value : "");
+        var score = new double[lines.Length]; var order = new int[lines.Length];
+        for (int i = 0; i < lines.Length; i++) {
+            order[i] = i; var w = sets[i]; string head = lines[i].Split('|').Length > 1 ? lines[i].Split('|')[1] : ""; var name = Words(head); double s = 0;
+            foreach (var x in ask) if (w.Contains(x)) s += Math.Log(1.0 + lines.Length / (double)seen[x]) * (name.Contains(x) ? 2 : 1);
+            foreach (var x in old) if (w.Contains(x) && !ask.Contains(x)) s += Math.Log(1.0 + lines.Length / (double)seen[x]) * 0.4;
+            if (around) foreach (var x in place) if (w.Contains(x)) s += 3;
+            if (named.Contains(lines[i].Split(' ')[0])) s += around ? 9 : 5;
+            var q = System.Text.RegularExpressions.Regex.Match(lines[i], @"quest level (\d+)");
+            if (around && s > 0 && q.Success && lev.Success && Math.Abs(int.Parse(q.Groups[1].Value) - int.Parse(lev.Groups[1].Value)) > 6) s *= 0.4;
+            score[i] = -s;
+        }
+        Array.Sort(score, order); var o = new StringBuilder();
+        for (int k = 0; k < Math.Min(24, order.Length) && -score[k] > Math.Max(1.5, Math.Min(4.5, -score[0] * 0.2)) && o.Length < 9000; k++) { var l = lines[order[k]]; o.Append(l.Length > 520 ? l.Substring(0, 520) + "..." : l).Append('\n'); }
+        return o.ToString();
+    }
+    // Every byte that isn't a plain letter or sign becomes \ddd, so an answer can never be anything but text to the game.
+    public static string Lua(string s) {
+        var o = new StringBuilder("\"");
+        foreach (byte c in Encoding.UTF8.GetBytes(s ?? "")) if (c < 32 || c > 126 || c == '"' || c == '\\') o.Append('\\').Append(((int)c).ToString("000")); else o.Append((char)c);
+        return o.Append('"').ToString();
+    }
+}
+'@
+[GuidedStrip]::Aware()
+
+$Utf8 = New-Object Text.UTF8Encoding $false
+$Box = Join-Path $AddOns 'GuidedAI_Data'
+$FactsDir = Join-Path $Data 'facts'
+$StateFile = Join-Path $Data 'state.json'
+$ClientDir = Split-Path (Split-Path $AddOns)
+
+$ui = $null
+if (-not $Image) { . (Join-Path $PSScriptRoot 'window.ps1'); [GuidedShell]::Own() }
+$Shades = @{ Gray = 'soft'; White = 'text'; Green = 'success'; Yellow = 'warning' }
+function Say($text, $color = 'Gray') {
+    Write-Host ('{0:HH:mm}  {1}' -f (Get-Date), $text) -ForegroundColor $color
+    if ($ui) { Add-GuidedLine $ui $text $Shades[$color] }
+}
+# Before there is a window to say it in.
+function Stop-Here($text, $code) { Say $text Yellow; if (-not $Image) { [void][Windows.MessageBox]::Show($text, 'GuidedAI') }; exit $code }
+function Save($file, $text) {
+    $new = "$file.new"
+    [IO.File]::WriteAllText($new, $text, $Utf8)
+    # The game may be reading the old one right now.
+    for ($i = 0; $i -lt 5; $i++) { try { Move-Item -LiteralPath $new -Destination $file -Force; return } catch { Start-Sleep -Milliseconds 40 } }
+    Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue
+}
+function Now { [int64]([DateTime]::UtcNow - [DateTime]'1970-01-01').TotalSeconds }
+
+if (-not $Image -and ((Split-Path $AddOns -Leaf) -ne 'AddOns' -or -not (Test-Path (Join-Path $AddOns 'Guided\Guided.toc')))) {
+    Stop-Here 'Start this from inside the game folder: Interface\AddOns\Guided\GuidedAI.' 1
+}
+$sha = [Security.Cryptography.SHA256]::Create()
+$name = [BitConverter]::ToString($sha.ComputeHash($Utf8.GetBytes($AddOns.ToLower()))).Substring(0, 23)
+$mutex = New-Object Threading.Mutex $false, "GuidedAI $name"
+$mine = $false
+try { $mine = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $mine = $true }
+# Opened again: the one already running makes room.
+$leave = New-Object Threading.EventWaitHandle $false, 'AutoReset', "GuidedAI leave $name"
+if (-not $mine) {
+    [void]$leave.Set()
+    try { $mine = $mutex.WaitOne(8000) } catch [Threading.AbandonedMutexException] { $mine = $true }
+    [void]$leave.Reset()
+}
+if (-not $mine) { Stop-Here 'An older GuidedAI is still running. Close its window, then open this again.' 2 }
+
+New-Item -ItemType Directory -Force $Data, $FactsDir, (Join-Path $Data 'gpt') | Out-Null
+$state = @{ arms = 0; armed = ''; token = ''; session = ''; agent = ''; last = ''; shortcut = $false; facts = ''; asked = $false; tray = $false }
+if (Test-Path $StateFile) { try { $old = Get-Content -Raw $StateFile | ConvertFrom-Json; foreach ($k in @($state.Keys)) { if ($null -ne $old.$k) { $state[$k] = $old.$k } } } catch { } }
+function SaveState { Save $StateFile (ConvertTo-Json $state) }
+
+# ---- the addon folders the game reads
+
+$answer = @{ session = ''; got = 0; id = 0; text = $null; failed = $false; agent = '' }
+$have = @{ claude = 'missing'; gpt = 'missing' } # or signin, or ready
+function Publish {
+    $lua = 'GuidedAI_Inbox={now=' + (Now) + ',session=' + [GuidedStrip]::Lua($answer.session) + ',got=' + $answer.got + ',facts=' + [GuidedStrip]::Lua($state.facts) + ',have={claude="' + $have.claude + '",gpt="' + $have.gpt + '"}'
+    if ($state.armed -and $state.armed -eq $script:running) { $lua += ',armed=' + [GuidedStrip]::Lua($state.token) + ',on=' + ($state.arms % 2) }
+    if ($null -ne $answer.text) { $lua += ',answers={{id=' + $answer.id + ',agent="' + $answer.agent + '",failed=' + $answer.failed.ToString().ToLower() + ',text=' + [GuidedStrip]::Lua($answer.text) + '}}' }
+    for ($i = 1; $i -le $Slots; $i++) { Save (Join-Path $AddOns ('GuidedAI_S{0:00}\Inbox.lua' -f $i)) ($lua + '}') }
+}
+function Install {
+    $made = 0
+    $interface = '16001'
+    $toc = Join-Path $AddOns 'Guided\Guided.toc'
+    if ((Test-Path $toc) -and (Get-Content -Raw $toc) -match '## Interface: *(\d+)') { $interface = $Matches[1] }
+    $want = @{ 'GuidedAI_Data' = "## Interface: $interface`n## Title: GuidedAI facts`n## Notes: Made by the GuidedAI helper. Leave it on.`n## LoadOnDemand: 1`n## SavedVariables: GuidedAIFacts`nData.lua`n" }
+    for ($i = 1; $i -le $Slots; $i++) { $want['GuidedAI_S{0:00}' -f $i] = "## Interface: $interface`n## Title: GuidedAI slot $i`n## Notes: Made by the GuidedAI helper. Leave it on.`n## LoadOnDemand: 1`nInbox.lua`n" }
+    foreach ($folder in $want.Keys) {
+        $dir = Join-Path $AddOns $folder; $file = Join-Path $dir "$folder.toc"
+        if (-not (Test-Path $file)) { New-Item -ItemType Directory -Force $dir | Out-Null; $made++ }
+        if (-not (Test-Path $file) -or [IO.File]::ReadAllText($file) -ne $want[$folder]) { Save $file $want[$folder] }
+    }
+    $empty = Join-Path $Box 'Data.lua'
+    if (-not (Test-Path $empty)) { Save $empty "-- Nothing here. Guided keeps its quest facts for GuidedAI in this addon's saved data.`n" }
+    return $made
+}
+
+# ---- the signal files: all there before the game starts, taken away once it runs, put back one by one as signals
+
+$Kinds = 'ctl', 'ack', 'sig'
+$Parked = Join-Path $Box 'parked'
+function Restore {
+    foreach ($kind in $Kinds) {
+        $aside = Join-Path $Parked $kind; $dir = Join-Path $Box $kind
+        if (Test-Path $aside) { if (Test-Path $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }; Move-Item -LiteralPath $aside -Destination $dir }
+        New-Item -ItemType Directory -Force $dir | Out-Null
+        $names = if ($kind -eq 'ctl') { 'off', 'on-0', 'on-1' } else { 1..$Signals | ForEach-Object { '{0:000}' -f $_ } }
+        foreach ($n in $names) { $f = Join-Path $dir "$n.wav"; if (-not [IO.File]::Exists($f)) { [IO.File]::WriteAllBytes($f, (New-Object byte[] 0)) } }
+    }
+    $state.armed = ''; $state.token = ''; SaveState
+}
+function Raise($rel) {
+    $file = Join-Path $Box $rel
+    try { New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null; [IO.File]::WriteAllBytes($file, (New-Object byte[] 0)) } catch { }
+}
+function Arm {
+    $state.arms = [int]$state.arms + 1
+    try {
+        New-Item -ItemType Directory -Force $Parked | Out-Null
+        foreach ($kind in $Kinds) {
+            $aside = Join-Path $Parked $kind; $dir = Join-Path $Box $kind
+            if (-not (Test-Path $dir)) { continue }
+            if (Test-Path $aside) { Remove-Item -LiteralPath $dir -Recurse -Force } else { Move-Item -LiteralPath $dir -Destination $aside }
+        }
+        Raise "ctl\on-$($state.arms % 2).wav"
+        $state.armed = $script:running; $state.token = [Guid]::NewGuid().ToString('N').Substring(0, 8)
+    } catch { $state.armed = ''; $state.token = '' } # a file was busy: Guided then looks for the answer at set times instead
+    SaveState
+}
+function Signal($kind, $id) { if ($state.armed -and $state.armed -eq $script:running) { Raise ('{0}\{1:000}.wav' -f $kind, $id) } }
+
+# ---- the quest facts Guided saved
+
+$factsSeen = [DateTime]::MinValue
+function TakeFacts {
+    $file = Get-ChildItem (Join-Path $ClientDir 'WTF\Account\*\SavedVariables\GuidedAI_Data.lua') -ErrorAction SilentlyContinue | Sort-Object LastWriteTimeUtc | Select-Object -Last 1
+    if (-not $file -or $file.LastWriteTimeUtc -eq $script:factsSeen -or ([DateTime]::UtcNow - $file.LastWriteTimeUtc).TotalSeconds -lt 2) { return }
+    $script:factsSeen = $file.LastWriteTimeUtc
+    $lists = @{}; $list = $null; $key = ''
+    foreach ($line in [IO.File]::ReadAllLines($file.FullName, $Utf8)) {
+        if ($line -match '^\s*\["(quests|journeys|route)"\] = \{') { $list = New-Object Collections.Generic.List[string]; $lists[$Matches[1]] = $list }
+        elseif ($line -match '^\s*\["key"\] = "([^"\\]*)"') { $key = $Matches[1] }
+        elseif ($null -ne $list -and $line -match '^\s*(?:\[\d+\] = )?"(.*)",?(?: -- \[\d+\])?\s*$') { $list.Add(($Matches[1] -replace '\\(.)', '$1')) }
+    }
+    if (-not $key -or $lists.Count -ne 3 -or $lists.quests.Count -lt 1) { return }
+    if ($key -eq $state.facts -and (Test-Path (Join-Path $FactsDir 'quests.txt'))) { return }
+    foreach ($n in $lists.Keys) { Save (Join-Path $FactsDir "$n.txt") (($lists[$n] -join "`n") + "`n") }
+    $state.facts = $key; SaveState
+    Say "Quest facts updated: $($lists.quests.Count) quests."
+}
+
+# ---- Claude and GPT
+
+function FindClaude {
+    if ($Claude) { if ($Claude -ne 'none') { return $Claude }; return }
+    foreach ($f in (Join-Path $env:USERPROFILE '.local\bin\claude.exe'), (Join-Path $env:APPDATA 'npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe')) { if (Test-Path $f) { return $f } }
+    $c = Get-Command claude.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($c) { return $c.Path }
+}
+# Codex on its own, or the one inside the Codex app for Windows.
+function FindGpt {
+    if ($Gpt) { if ($Gpt -ne 'none') { return $Gpt }; return }
+    $npm = Join-Path $env:APPDATA 'npm\node_modules\@openai'
+    if (Test-Path $npm) { $f = Get-ChildItem $npm -Recurse -Filter codex.exe -ErrorAction SilentlyContinue | Select-Object -First 1; if ($f) { return $f.FullName } }
+    $c = Get-Command codex.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($c) { return $c.Path }
+    $f = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'OpenAI\Codex\bin\*\codex.exe') -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+    if ($f) { return $f.FullName }
+}
+function Launch($exe, $list, $folder) {
+    $info = New-Object Diagnostics.ProcessStartInfo
+    $info.FileName = $exe; $info.WorkingDirectory = $folder
+    $info.Arguments = ($list | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }) -join ' '
+    $info.UseShellExecute = $false; $info.CreateNoWindow = $true
+    $info.RedirectStandardInput = $info.RedirectStandardOutput = $info.RedirectStandardError = $true
+    $info.StandardOutputEncoding = $info.StandardErrorEncoding = $Utf8
+    # How you signed in is left alone: the makers' terms don't allow a program like this to limit that.
+    foreach ($k in 'CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT') { $info.EnvironmentVariables.Remove($k) }
+    return [Diagnostics.Process]::Start($info)
+}
+# A quick question to one of the programs itself, such as whether you are signed in.
+function Quick($exe, $list) {
+    try {
+        $p = Launch $exe $list $Data
+        $p.StandardInput.Close(); $out = $p.StandardOutput.ReadToEndAsync(); $null = $p.StandardError.ReadToEndAsync()
+        if (-not $p.WaitForExit(8000)) { $p.Kill(); return @{ code = -1; out = '' } }
+        return @{ code = $p.ExitCode; out = $out.Result }
+    } catch { return @{ code = -1; out = '' } }
+}
+$gptOffArgs = $null
+function CheckAgents {
+    $exe = FindClaude
+    $have.claude = if (-not $exe) { 'missing' } elseif ((Quick $exe @('auth', 'status')).out -match '"loggedIn":\s*false') { 'signin' } else { 'ready' }
+    $exe = FindGpt; $script:gptOffArgs = $null
+    if (-not $exe) { $have.gpt = 'missing' }
+    elseif ((Quick $exe @('login', 'status')).code -ne 0) { $have.gpt = 'signin' }
+    else {
+        $have.gpt = 'ready'
+        # Only switches this version knows, or it won't start. Without the first one it is never started at all.
+        $known = @((Quick $exe @('features', 'list')).out -split "`n" | Where-Object { $_ -notmatch '\sremoved\s' } | ForEach-Object { ($_ -split '\s+')[0] })
+        if ($known -contains $GptOff[0]) { $script:gptOffArgs = @($GptOff | Where-Object { $known -contains $_ } | ForEach-Object { '--disable'; $_ }) }
+    }
+    $script:checked = Get-Date
+}
+$Names = @{ claude = 'Claude'; gpt = 'GPT' }
+# The one you picked, or the other when only that one is ready.
+function Choose($use) {
+    $other = if ($use -eq 'gpt') { 'claude' } else { 'gpt' }
+    foreach ($one in $(if ($use -eq 'gpt') { 'gpt' } else { 'claude' }), $other) { if ($have[$one] -eq 'ready') { return $one } }
+}
+$job = $null
+function StopJob {
+    if ($script:job -and -not $script:job.p.HasExited) { & "$env:SystemRoot\System32\taskkill.exe" /PID $script:job.p.Id /T /F 2>&1 | Out-Null }
+    $script:job = $null
+}
+function Finish($text, $failed) {
+    $answer.id = $answer.got; $answer.failed = $failed
+    $answer.text = if ($text.Length -gt 4000) { $text.Substring(0, 4000) + '...' } else { $text }
+    Publish
+    Signal 'sig' $answer.id
+    if ($failed) { Say $text Yellow } else { Say "$($Names[$answer.agent]) answered." Green }
+}
+$lastText = ''
+function Ask($use, $facts, $text, $goOn) {
+    $agent = Choose $use
+    $answer.agent = [string]$agent
+    if (-not $agent) { Finish 'No AI is ready on this PC yet. Guided''s Settings, AI shows how to add Claude or GPT.' $true; return }
+    $id = [Guid]::Empty
+    $goOn = $goOn -and $state.agent -eq $agent -and [Guid]::TryParse($state.session, [ref]$id)
+    $rules = Join-Path $Data "rules-$agent.txt"
+    $say = "<game>`n$facts`n</game>`n`n"
+    if ($agent -eq 'claude') {
+        $exe = FindClaude; $folder = $FactsDir
+        $list = @('-p', '--output-format', 'json', '--model', 'sonnet', '--system-prompt-file', $rules) + $Lock
+        if ($goOn) { $list += '--resume', $id.ToString() }
+    } else {
+        if (-not $script:gptOffArgs) { Finish 'This version of Codex can''t be locked the way Guided needs, so it wasn''t started. Update Codex, then press Check again in Settings, AI.' $true; return }
+        $exe = FindGpt; $folder = Join-Path $Data 'gpt'
+        $list = @('exec'); if ($goOn) { $list += 'resume' }
+        $list += $GptLock + $script:gptOffArgs + @('-c', "model_instructions_file='$rules'"); if ($goOn) { $list += $id.ToString() }
+        $list += '-'
+        $file = Join-Path $FactsDir 'quests.txt'
+        if (Test-Path $file) { $say += "<quests>`n" + [GuidedStrip]::Look([IO.File]::ReadAllLines($file, $Utf8), $text, $(if ($goOn) { $script:lastText } else { '' }), $facts) + "</quests>`n`n" }
+        $file = Join-Path $FactsDir 'journeys.txt'
+        if (-not $goOn -and (Test-Path $file)) { $say += "<journeys>`n" + [IO.File]::ReadAllText($file, $Utf8) + "</journeys>`n`n" }
+    }
+    $script:lastText = $text
+    try {
+        $p = Launch $exe $list $folder
+        $script:job = @{ p = $p; out = $p.StandardOutput.ReadToEndAsync(); err = $p.StandardError.ReadToEndAsync(); since = Get-Date; agent = $agent }
+        $bytes = $Utf8.GetBytes($say + $text)
+        $p.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length); $p.StandardInput.Close()
+    } catch { StopJob; Finish "$($Names[$agent]) couldn't be started." $true }
+}
+# What came back: the answer, the conversation's number, or why it failed.
+function ReadClaude($out) {
+    $r = $null
+    try { $r = $out | ConvertFrom-Json } catch { }
+    if (-not $r) { return @{} }
+    if ($r.is_error) { return @{ why = [string]$r.result } }
+    return @{ text = [string]$r.result; session = [string]$r.session_id }
+}
+function ReadGpt($out) {
+    $got = @{}
+    foreach ($line in $out -split "`n") {
+        $e = $null
+        try { $e = $line | ConvertFrom-Json } catch { }
+        if (-not $e) { continue }
+        if ($e.type -eq 'thread.started') { $got.session = [string]$e.thread_id }
+        # Can't happen with the lock on. If it ever does, the answer isn't used.
+        if ($e.item.type -in 'command_execution', 'file_change') { return @{ why = 'GPT tried to use the PC, so its answer was thrown away. Please report this to Guided.' } }
+        if ($e.type -eq 'item.completed' -and $e.item.type -eq 'agent_message') { $got.text = [string]$e.item.text }
+        if ($e.type -eq 'turn.failed') { $got.why = [string]$e.error.message } elseif ($e.type -eq 'error' -and -not $got.why) { $got.note = [string]$e.message }
+    }
+    if ($got.why) { $got.text = $null } elseif (-not $got.text) { $got.why = $got.note }
+    return $got
+}
+function CheckJob {
+    if (-not $script:job) { return }
+    if (-not $script:job.p.HasExited) {
+        if (((Get-Date) - $script:job.since).TotalSeconds -gt $Wait) { StopJob; Finish 'That took too long. Try again.' $true }
+        return
+    }
+    $out, $err, $agent = $script:job.out.Result, $script:job.err.Result, $script:job.agent
+    $script:job = $null
+    $got = if ($agent -eq 'gpt') { ReadGpt $out } else { ReadClaude $out }
+    if ($got.text) { $state.session = $got.session; $state.agent = $agent; SaveState; Finish $got.text $false; return }
+    $why = if ($got.why) { $got.why } elseif ($got.Count) { '' } else { ($err + ' ' + $out).Trim() }
+    if ($why -match '(?i)/login|not logged in|authenticat|oauth|\b401\b|unauthorized') { $have[$agent] = 'signin'; $why = "$($Names[$agent]) is not signed in. Guided's Settings, AI shows how." }
+    elseif ($why -match '(?i)unknown option|unexpected argument|unknown feature') { $why = "Your $($Names[$agent]) program is too old for this. Update it, then ask again." }
+    elseif (-not $why) { $why = "$($Names[$agent]) gave no answer. Try again." }
+    if ($why.Length -gt 300) { $why = $why.Substring(0, 300) }
+    Finish $why $true
+}
+
+# ---- a message from the game: token, number, kind, which AI, what Guided knows, the question
+
+function Handle($m) {
+    $f = $m.Text.Split([char]31)
+    if ($f.Count -ne 6 -or $f[0] -notmatch '^[0-9a-f]{8}$' -or $f[1] -ne [string]$m.Id -or $m.Id -lt 1 -or $m.Id -gt $Signals -or $f[2] -notin 'hello', 'check', 'new', 'ask' -or $f[3] -notin 'auto', 'claude', 'gpt') { return }
+    $key = "$($f[0]) $($f[1]) $($f[2])"
+    if ($key -eq $state.last) { return }
+    $state.last = $key; SaveState
+    if ($script:running -and $state.armed -ne $script:running) { Arm }
+    StopJob
+    # Someone may have installed or signed in to one meanwhile.
+    if ($f[2] -eq 'check' -or (($have.Values -contains 'signin' -or $have.Values -notcontains 'ready') -and ((Get-Date) - $script:checked).TotalSeconds -gt 5)) { CheckAgents }
+    $answer.session = $f[0]; $answer.got = $m.Id; $answer.text = $null
+    Publish
+    Signal 'ack' $m.Id
+    $script:linked = $script:running
+    if ($f[2] -in 'hello', 'check') { Say 'Connected to the game.' Green; return }
+    Say "You: $($f[5])" White
+    Ask $f[3] $f[4] $f[5] ($f[2] -eq 'ask')
+}
+
+# ---- running
+
+$running = '' # which run of the game this is
+$gone = $null
+function FindGame {
+    if ($Game) { return @{ id = $Game; window = [IntPtr]::Zero } }
+    foreach ($p in Get-Process Wow* -ErrorAction SilentlyContinue) {
+        try { if ($p.MainWindowHandle -ne 0 -and (Split-Path $p.Path) -eq $ClientDir) { return @{ id = "$($p.Id) $($p.StartTime.Ticks)"; window = $p.MainWindowHandle } } } catch { }
+    }
+}
+$linked = '' # the run of the game that has talked to us
+$found = $null; $made = 0
+function Prepare {
+    $script:made = Install
+    foreach ($one in 'claude', 'gpt') { Save (Join-Path $Data "rules-$one.txt") ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'rules.txt'), $Utf8) + "`n" + [IO.File]::ReadAllText((Join-Path $PSScriptRoot "rules-$one.txt"), $Utf8)) }
+    CheckAgents
+    $script:found = FindGame
+    if ($script:found) { $script:running = $script:found.id }
+    if (-not $script:found -or (-not $state.armed -and -not (Test-Path $Parked))) { Restore }
+    Publish
+    # The desktop shortcut is made once. One from before GuidedAI had its own window is brought up to date.
+    if (-not $NoShortcut -and $state.shortcut -is [bool]) {
+        try {
+            $link = Join-Path ([Environment]::GetFolderPath('Desktop')) 'GuidedAI.lnk'
+            if (-not $state.shortcut -and -not (Test-Path $link)) { New-GuidedLink $link; Say 'Put a GuidedAI shortcut on your desktop.' }
+            elseif ((Test-Path $link) -and (New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath -like '*\Start GuidedAI.cmd') { New-GuidedLink $link }
+            $state.shortcut = 2; SaveState
+        } catch { }
+    }
+    Say 'GuidedAI is ready.' Green
+    $words = @{ ready = 'ready'; signin = 'needs you to sign in'; missing = 'not installed' }
+    Say "Claude: $($words[$have.claude]). GPT: $($words[$have.gpt])." $(if ($have.Values -contains 'ready') { 'Gray' } else { 'Yellow' })
+    if ($script:made -and $script:running) { Say 'First time: quit the game completely and start it again.' Yellow }
+    $script:began = $script:nextLook = $script:nextFacts = Get-Date
+}
+# Four times a second.
+function Step {
+    $t = Get-Date
+    if ($t -ge $script:nextLook) {
+        $script:nextLook = $t.AddSeconds(3)
+        $script:found = FindGame
+        if ($script:found) {
+            $script:gone = $null
+            if ($script:found.id -ne $script:running) { $script:running = $script:found.id; if ($state.armed -and $state.armed -ne $script:running) { Restore } }
+        } elseif ($script:running) {
+            # A window the game remakes is not the end of the game.
+            if (-not $script:gone) { $script:gone = $t } elseif (($t - $script:gone).TotalSeconds -gt 12) { $script:running = ''; $script:gone = $null; Restore; Publish }
+        }
+    }
+    if ($t -ge $script:nextFacts) { $script:nextFacts = $t.AddSeconds(5); try { TakeFacts } catch { Say "The quest facts couldn't be read: $($_.Exception.Message)" Yellow } }
+    try {
+        $m = $null
+        if ($Image) { if (Test-Path $Image) { $m = [GuidedStrip]::FromFile($Image) } } elseif ($script:found) { $m = [GuidedStrip]::FromScreen($script:found.window) }
+        if ($m) { Handle $m }
+        CheckJob
+    } catch { Say "Something went wrong: $($_.Exception.Message)" Yellow }
+}
+function Done { $leave.WaitOne(0) -or ($Seconds -and ((Get-Date) - $script:began).TotalSeconds -ge $Seconds) } # opened again, or a test is over
+function Show-State {
+    if ($script:job) { Set-GuidedStatus $ui 'accent' "$($Names[$script:job.agent]) is thinking" 'The answer shows up in the game.' $have }
+    elseif (-not $script:running) { Set-GuidedStatus $ui 'muted' 'Waiting for WoW' 'Open the game whenever you like.' $have }
+    elseif ($script:linked -eq $script:running) { Set-GuidedStatus $ui 'success' 'Connected to WoW' "Ask with the AI button in Guided's window." $have }
+    else { Set-GuidedStatus $ui 'accent' 'WoW is running' "Press the AI button in Guided's window to connect." $have }
+}
+try {
+    if ($Image) {
+        Prepare
+        while (-not (Done)) { Step; Start-Sleep -Milliseconds 250 }
+    } else {
+        $ui = New-GuidedWindow @{
+            startup = { param($yes) Set-GuidedStartup $Startup $yes; $state.asked = $true; SaveState }
+            tray = { param($yes) $state.tray = $yes; SaveState }
+            asked = { $state.asked = $true; SaveState }
+        } (Test-GuidedStartup $Startup) ([bool]$state.tray) (-not $state.asked)
+        Set-GuidedStatus $ui 'muted' 'Starting' 'One moment.' @{}
+        $timer = New-Object Windows.Threading.DispatcherTimer
+        $timer.Interval = [TimeSpan]::FromMilliseconds(250)
+        $prepared = $false
+        $timer.Add_Tick({
+            try {
+                if (-not $script:prepared) { $script:prepared = $true; Prepare }
+                if (Done) { $timer.Stop(); $ui.window.Close(); return }
+                Step; Show-State
+            } catch { Say "Something went wrong: $($_.Exception.Message)" Yellow }
+        })
+        if ($Quiet -and $state.tray) { Hide-GuidedWindow $ui }
+        elseif ($Quiet) { $ui.window.ShowActivated = $false; $ui.window.WindowState = 'Minimized'; $ui.window.Show() }
+        else { $ui.window.Show(); [void]$ui.window.Activate() }
+        [GuidedShell]::Console($false)
+        $timer.Start()
+        [Windows.Threading.Dispatcher]::Run()
+    }
+} finally { StopJob; $mutex.ReleaseMutex() }

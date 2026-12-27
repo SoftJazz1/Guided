@@ -1,5 +1,49 @@
 # Changelog
 
+## 1.4.0 (beta)
+
+### Added
+- **Two downloads:** the normal Guided, and one ending in `with-AI`. Everything about AI below is only in the `with-AI` one; the normal one has none of it.
+- **GuidedAI:** the gnome's **AI** button in Guided's window opens a chat with your own Claude or GPT. Close it and keep playing: your chat stays, and a tab tells you when the answer is there. **New chat** starts over.
+- **Claude or GPT:** Settings, AI shows which are ready on your PC and how to add them. Pick one, or leave it on Automatic.
+- It knows Guided's current step, your route, and how far along your attunements and tier 0.5 are.
+- **"Guide me to...":** ask to be guided, and Guided switches to that quest or zone route at once. Other suggestions get a **Lead me there** button.
+- **A small helper program comes with it**, in the `Guided/GuidedAI` folder. The AI can search the web and use Guided's quest facts, nothing else on your PC. The README has the setup and what to know first.
+- **GuidedAI has its own window** in Guided's style, instead of a console. It shows what's connected, minimizes to the taskbar or the tray, and can start with Windows. That is off unless you switch it on.
+- **Ask where something is and be led there:** when GuidedAI gives a spot, "Lead me there" points the arrow and a map pin at it. "Done here" goes back to the quest you were on. If you're standing on the spot, it says you're already here.
+- GuidedAI knows the way to your step, with warnings such as elites, and always answers in words.
+- Being led to a quest by GuidedAI no longer locks Guided onto it once you've picked it up. When you do stay with one quest, the step says so and has a "Back to the route" button, and flight points beside you still show.
+
+### New in both downloads
+- **Quest pins on the map:** blue pins show where all your quests happen, with a bigger one for your current step. Hover one for the quest and your progress. On by default; turn them off in Settings, Guide.
+- **On your way:** the step card lists quest monsters and items you pass before the next stop, with your count.
+- **Buy ahead:** in town, Guided reminds you to buy something a later quest on your route needs, when it isn't sold where that quest is.
+- Fixed the level badge overlapping the quest list button in a narrow window.
+- "It isn't here" only works at the spot, and a quest comes back when someone offers it. Old marks are cleared once, because some hid quests by mistake.
+- The Hyjal route no longer asks for Fine Feathered Friend, which isn't offered once you've met the Curious Crow.
+- Guided sends you to the flight master for trips to the zone next door and across a big zone too, when you know both stops and it saves walking. A quest just over the border is still walked to.
+- Auto-accept and auto-hand-in try again when the game misses the first click on a quest in someone's list.
+- The target window says "No live one close by" for every creature you hunt, not only when killing is the current goal.
+- **Quest items to use:** items a quest wants you to use get a gold button with their icon in the target window, and the step names them. Click it to use the item. On by default, with a switch under Settings, Windows. Not yet tested in the game.
+- **Arrow over quest objects:** a blue arrow bounces over the closest quest object around you, so small things on the ground are easy to spot. It uses the game's own Interact Key feature, so that has to be on in the game's Controls options; Guided doesn't switch it on. While a quest in the zone has things to find, Guided makes the game look farther and all around you; in fights and afterwards your own settings are back.
+- **Quest item sparkles:** Guided keeps the game's own sparkle on quest items switched on, also after you change graphics settings. On by default, with a switch under Settings, Windows. Idea from [Forever Loot Sparkles](https://www.curseforge.com/projects/1729017) by Ashtar Senior; the code is Guided's own.
+- **Hide the game's quest list:** a new switch under Settings, Windows, and a question on the setup screen. Off by default. It hides the game's quest buttons on the map too. Guided's own pins show hand-ins with a gold question mark. The shaded quest areas stay: your current quest's shows, and hovering any blue pin adds that quest's. Guided tells the game which quest to track, so its area shows on the minimap too.
+- In a narrow window, "Pick Quest" keeps its words and the level makes room.
+- **Hearthstone steps:** when a route wants your Hearthstone at an inn, that is now a step of its own until it's set. So far: Goldshire and Everlook.
+- **Show on Map** uses Guided's blue pin instead of the game's yellow one.
+
+### Fixed
+- **Directions between continents:** Guided could send you to a flight master for a flight that doesn't exist, such as Ironforge to Mount Hyjal. It now gives the real trip: tram, boat, then a flight.
+- A step in another zone now says "Far away" and names your first stop, instead of showing the distance to that stop as if it were the quest's.
+- The target button stays away until you're near the person or monster.
+
+### Changed
+- **Mount Hyjal route:** Winterspring's solo quests are now woven in, on trips the route makes anyway. By the planner's estimate that saves about 25 minutes of travel over doing the zones one after the other. "Rocket Gnomes" is now picked up too, not only handed in.
+- Buttons that clear something are red, and all the Settings tabs fit on one row. This is in both downloads.
+
+### Known limits
+- GuidedAI answers in the game with both Claude and GPT. Map pins and being led to a place you ask about work in the game too. Switching routes by asking is only tested outside the game so far.
+
 ## 1.3.1 (beta)
 
 ### Fixed

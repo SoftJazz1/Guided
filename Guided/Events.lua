@@ -24,7 +24,12 @@ function on.PLAYER_LOGIN()
     G.Arrow.Create()
     G.Targets.Create()
     G.Safe("outline", G.Tags.ReadOutline)
+    G.Safe("game tracker", API.UpdateGameTracker)
+    G.Safe("sparkles", G.Tags.KeepSparkle)
+    G.Tags.Near()
+    C_Timer.After(5, function() G.Safe("sparkles", G.Tags.KeepSparkle) G.Tags.Settle() end) -- the game may load its settings late
     G.Safe("version", G.Update.Start)
+    if G.AIChat then G.Safe("GuidedAI", G.AILink.Start) G.Safe("GuidedAI", G.AIChat.Create) end -- not in the plain version
     G.Safe("settings page", G.Panels.RegisterWithGame)
     G.Start()
     Main.UpdateVisibility()
@@ -38,7 +43,7 @@ function on.UNIT_DIED(guid) G.Stats.Died(guid) end
 function on.CHAT_MSG_ADDON(prefix, text, channel) G.Update.Heard(prefix, text, channel) end
 function on.GROUP_JOINED() C_Timer.After(5, G.Update.Group) end
 function on.NAME_PLATE_UNIT_REMOVED(unit) G.Tags.Removed(unit) end
-function on.PLAYER_LOGOUT() G.LevelTimes.Count() end
+function on.PLAYER_LOGOUT() G.LevelTimes.Count() G.Safe("object arrow", G.Tags.Fight) end
 function on.TIME_PLAYED_MSG(total, onLevel) G.LevelTimes.Played(total, onLevel) G.Panels.Redraw() end
 function on.PLAYER_LEVEL_UP(level)
     G.Safe("level times", G.LevelTimes.LevelUp, level)
@@ -47,7 +52,8 @@ function on.PLAYER_LEVEL_UP(level)
     G.Fire("REFRESH", "level up")
 end
 -- Looting something that starts a quest is worth mentioning.
-function on.BAG_UPDATE_DELAYED() if Data.CheckBags() then G.Fire("REFRESH", "bags changed") end end
+function on.BAG_UPDATE_COOLDOWN() G.Targets.Waits() end
+function on.BAG_UPDATE_DELAYED() G.Safe("quest items", G.Targets.Draw) if Data.CheckBags() then G.Fire("REFRESH", "bags changed") end end
 function on.QUEST_ACCEPTED()
     G.Fire("REFRESH", "quest accepted")
     C_Timer.After(0.7, function() if G.Safe("bags", Data.CheckBags) then G.Fire("REFRESH", "bags changed") end end)
@@ -68,7 +74,7 @@ function on.PLAYER_DEAD()
     if step then G.Safe("deaths", Engine.Died, step) end
     G.Fire("REFRESH", "died")
 end
-on.GOSSIP_SHOW, on.QUEST_GREETING = G.Auto.Gossip, G.Auto.Greeting
+on.GOSSIP_SHOW, on.GOSSIP_CLOSED, on.QUEST_GREETING = G.Auto.Opened, G.Auto.Closed, G.Auto.Greeting
 on.QUEST_DETAIL, on.QUEST_PROGRESS, on.QUEST_COMPLETE = G.Auto.Offer, G.Auto.Progress, G.Auto.Reward
 local function flightMaster()
     State.Update()
@@ -77,12 +83,14 @@ local function flightMaster()
     G.Fire("REFRESH", "flight master")
 end
 on.TAXIMAP_OPENED = flightMaster
+function on.PLAYER_SOFT_INTERACT_CHANGED() G.Tags.Near() end
+function on.CVAR_UPDATE(name) G.Tags.SettingChanged(name) end
 -- The first visit may only show "New flight path discovered" and no map.
 function on.UI_INFO_MESSAGE(_, message) if ERR_NEWTAXIPATH and message == ERR_NEWTAXIPATH then flightMaster() end end
-function on.HEARTHSTONE_BOUND() C_Timer.After(0.5, function() G.Safe("home", G.Travel.SetHomeHere) end) end
+function on.HEARTHSTONE_BOUND() C_Timer.After(0.5, function() G.Safe("home", G.Travel.SetHomeHere) G.Safe("home", Engine.HomeSet) G.Fire("REFRESH", "home set") end) end
 function on.TRAINER_SHOW() G.char.trainedAt = State.level G.Fire("REFRESH", "trainer") end
-function on.PLAYER_REGEN_DISABLED() G.Targets.FightStarts() Main.inCombat = true if G.settings.hideInCombat then Main.UpdateVisibility() end end
-function on.PLAYER_REGEN_ENABLED() Main.inCombat = false if G.settings.hideInCombat then Main.UpdateVisibility() end G.Fire("REFRESH", "fight over") end
+function on.PLAYER_REGEN_DISABLED() G.Targets.FightStarts() Main.inCombat = true G.Safe("object arrow", G.Tags.Fight) if G.settings.hideInCombat then Main.UpdateVisibility() end end
+function on.PLAYER_REGEN_ENABLED() Main.inCombat = false G.Safe("game tracker", API.UpdateGameTracker) G.Safe("sparkles", G.Tags.KeepSparkle) G.Tags.Near() if G.settings.hideInCombat then Main.UpdateVisibility() end G.Fire("REFRESH", "fight over") end
 for _, name in ipairs({ "QUEST_LOG_UPDATE", "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_UPDATE_RESTING", "MERCHANT_CLOSED", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS" }) do
     on[name] = function() G.Fire("REFRESH", name) end
 end
@@ -118,6 +126,7 @@ local commands = {
     { "debug", "Make a report to copy", function() G.Panels.Report(G.Debug.Report()) end },
     { "reset", "Start over (asks first)", function() Main.Open("reset") end },
 }
+if G.AIChat then table.insert(commands, 5, { "ai", "Open GuidedAI", G.AIChat.Toggle }) end
 SLASH_GUIDED1 = "/guided"
 SlashCmdList.GUIDED = function(input)
     local word = (input or ""):lower():match("%S+")

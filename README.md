@@ -26,7 +26,7 @@ Guided reads your level, class, race and quests, then shows the next thing to do
 ## Install
 
 1. Close the game.
-2. Download the **`Guided`** zip from the [latest Guided release](https://github.com/SoftJazz1/Guided/releases/latest).
+2. Download the **`Guided`** zip from the [latest Guided release](https://github.com/SoftJazz1/Guided/releases/latest). Want the AI chat too? Take the one ending in **`with-AI`** instead, not both.
 3. Download **`QuestieDB-1.1.16-Forever.zip`** from the [QuestieDB release page](https://github.com/Questie/QuestieDB/releases/tag/v1.1.16). Guided reads its quest facts from it. You don't need Questie itself.
 4. Unzip both into `World of Warcraft\_forever_\Interface\AddOns`, so you have a `Guided` folder and a `QuestieDB` folder there.
 5. Start the game. On the character screen, open AddOns and check that both are ticked.
@@ -39,6 +39,7 @@ Close the game fully before you update, too. A `/reload` doesn't load new files.
 - **Planned routes** for each starting area, then shared chapters to 60, including Mount Hyjal and the Riverglades.
 - **Dungeon trips** collect a dungeon's quests, lead you to the entrance, then to every hand-in.
 - **Journeys:** the Onyxia and Molten Core attunements and the tier 0.5 set, quest by quest. Their quests are labelled wherever you meet one.
+- **GuidedAI (optional, separate download):** chat with your own Claude or GPT from Guided's window. It knows your step and progress. [Read this first](#guidedai-optional-windows).
 - **Movable arrow** in four sizes, with travel by foot, flight, boat and Hearthstone.
 - **Target buttons** that target the monster or person you need and mark it with a star.
 - **Flight points and town reminders:** vendor, repair, restock and train.
@@ -46,6 +47,35 @@ Close the game fully before you update, too. A `/reload` doesn't load new files.
 - **Update notices** when someone in your guild or group has a newer version.
 - **Optional extras**, off at first: auto-accept, auto-hand-in, glowing quest goals and nameplate tags. Guided never picks a reward for you.
 - **Readable:** compact mode, text sizes, high contrast and three amounts of text.
+
+## GuidedAI (optional, Windows)
+
+GuidedAI is only in the **`with-AI`** zip. The normal Guided zip has none of it: no button, no helper.
+
+> [!IMPORTANT]
+> **Read this before you use GuidedAI.** It is a fan project, not made, endorsed or approved by Blizzard, Anthropic or OpenAI. We found no Blizzard rule that names helpers like this one, for or against. Blizzard's license agreement does bar unapproved programs that read information from the game, and Blizzard decides what that covers. We think the risk is low, but action against your account is possible. If that worries you, use the normal version.
+
+| What it does | What it never does |
+|---|---|
+| Draws your message as colored squares in the top-left corner of the game, and reads only that corner | Press keys, move the mouse or play for you |
+| Sends your question, level, race, class, place, quest log and progress to your own Claude or GPT | Send your character's name |
+| Saves the answer in small `GuidedAI_` addon folders for the game to load | Read or change the game's memory or connection |
+| Lets the AI search the web and use Guided's quest facts | Let the AI run programs, change files, open your other files or use your connected accounts |
+
+**Setup**
+
+1. Install one of these, or both, and sign in with your own plan:
+   - **Claude:** [Claude Code](https://claude.com/claude-code). If you set an `ANTHROPIC_API_KEY` yourself, it bills that instead of your plan.
+   - **GPT:** the [Codex](https://openai.com/codex) app or command-line tool, with your ChatGPT account.
+
+   Questions count toward that plan's normal limits.
+2. Open `Interface\AddOns\Guided\GuidedAI` and double-click **Start GuidedAI**. Its window shows what's connected; minimize it while you play. It can also start with Windows, if you switch that on.
+3. Quit the game completely and start it again. Play in windowed or borderless mode.
+4. In Guided's Settings, AI, you can pick who answers. With only one installed, that one does.
+
+**To remove it:** switch off **Start with Windows** if it's on, close GuidedAI, install the normal Guided zip, then delete the `Guided\GuidedAI` and `GuidedAI_` folders in AddOns and `%LOCALAPPDATA%\GuidedAI`.
+
+The link is adapted from [WoW AI](https://github.com/chelinho139/wow-ai) by chelinho139 (MIT license, included).
 
 ## Commands
 

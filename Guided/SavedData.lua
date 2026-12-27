@@ -5,8 +5,8 @@ local DATA_VERSION = 1
 local accountDefaults = {
     settings = {
         detail = "beginner", switching = "ask", scale = 1, text = 1, opacity = 0.97,
-        locked = false, hideInCombat = false, contrast = false, sounds = false,
-        milestones = true, checklist = true, autoPin = false, autoAccept = false, autoTurnIn = false, arrow = true, arrowSize = 72, targets = true, targetPing = false, outline = false, tags = false, dropRate = true, respawnTimer = true, updates = true, journeyNews = true, width = 340, maxHeight = 640,
+        locked = false, hideInCombat = false, hideTracker = false, contrast = false, sounds = false,
+        milestones = true, checklist = true, autoPin = false, mapPins = true, onTheWay = true, autoAccept = false, autoTurnIn = false, arrow = true, arrowSize = 72, targets = true, targetPing = false, outline = false, sparkles = true, objectArrow = true, questItems = true, tags = false, dropRate = true, respawnTimer = true, updates = true, journeyNews = true, ai = true, width = 340, maxHeight = 640,
     },
     window = {}, compact = {}, arrow = {}, targets = {}, drops = {}, respawn = {},
 }
@@ -47,6 +47,8 @@ function G.LoadSavedData()
     GuidedDB = load(GuidedDB, accountDefaults)
     GuidedCharDB = load(GuidedCharDB, characterDefaults)
     G.db, G.settings, G.char = GuidedDB, GuidedDB.settings, GuidedCharDB
+    -- Before 1.4.0 a quest could be marked as not there from anywhere, even by mistake. Those marks go, once.
+    if not G.char.missingChecked then G.char.unavailable, G.char.missingChecked = {}, true end
     -- Until the player says otherwise, only experienced players start without the extra help.
     if type(G.settings.tips) ~= "boolean" then G.settings.tips = G.settings.detail ~= "experienced" end
 end

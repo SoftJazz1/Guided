@@ -146,6 +146,8 @@ function reachable(id, depth)
     return false
 end
 
+function Engine.Reachable(id) return reachable(id) end
+
 function guideIndex(guide)
     if guide.index then return guide.index end
     guide.index = {}
@@ -392,7 +394,7 @@ local titles = {
         return lead and t.name and lead .. t.name or s.questName
     end,
 }
-local labels = { accept = "New quest", turnin = "Hand in quest", objective = "Quest goal", flight = "Flight point", level = "Level up", tidy = "Quest log full", dead = "Get back on your feet", dungeon = "Dungeon", finished = "Zone finished", data = "One more thing to install", loading = "Getting ready" }
+local labels = { spot = "Place you asked for", home = "Hearthstone", accept = "New quest", turnin = "Hand in quest", objective = "Quest goal", flight = "Flight point", level = "Level up", tidy = "Quest log full", dead = "Get back on your feet", dungeon = "Dungeon", finished = "Zone finished", data = "One more thing to install", loading = "Getting ready" }
 
 local function dress(step)
     step.key = step.key or step.type
@@ -484,14 +486,22 @@ end
 local function choose()
     if State.dead then return deadStep() end
     if Data.status == "loading" then return { type = "loading", title = "Getting to know your character" } end
+    -- A place the player asked GuidedAI about, until they say they are done.
+    local spot = G.char.spot
+    if spot then return { type = "spot", key = "spot", title = spot.name, place = { map = spot.map, x = spot.x, y = spot.y, name = spot.name } } end
     if Engine.forced then
         for _, action in ipairs(Engine.options) do if action.key == Engine.forced then return action end end
         Engine.forced = nil
     end
+    -- Back from a place: the same step as before it, for as long as that step is there.
+    if Engine.backTo then
+        for _, action in ipairs(Engine.options) do if action.key == Engine.backTo then return action end end
+        Engine.backTo = nil
+    end
     -- A quest picked from the list is followed from start to hand-in.
     local following = G.char.following
     if following then
-        if Tracker.IsDone(following) or Tracker.abandoned[following] then G.char.following = nil end
+        if Tracker.IsDone(following) or Tracker.abandoned[following] or G.char.followPickup and Tracker.log[following] then G.char.following = nil end
         for _, action in ipairs(Engine.options) do if action.quest == G.char.following then return action end end
     end
     local trip = G.Dungeons.Step()
@@ -540,7 +550,7 @@ end
 -- A flight point worth learning on the way to the next step. Written routes say when theirs is due;
 -- anywhere else it has to be a small detour. Once started it stays, so walking doesn't flip the arrow.
 local function flightStop(top)
-    if not top.quest or Engine.forced or G.char.following or State.inDungeon or not State.map then return end
+    if not top.quest or Engine.forced or State.inDungeon or not State.map then return end
     local best, bestCost
     for _, stop in ipairs(Travel.NewStops(State.map, top.guide)) do
         local there = State.DistanceTo(stop)
@@ -554,7 +564,8 @@ local function flightStop(top)
             local due = cost < (Engine.step and Engine.step.key == stop.key and 1000 or 400)
             if stop.before then
                 local position = top.guide and guideIndex(top.guide)[stop.before]
-                due = position and top.position and top.position >= position and (top.position < position + 8 or due or there < 1500) or false
+                -- Someone staying with one quest still learns a flight point they are close to.
+                if not G.char.following then due = position and top.position and top.position >= position and (top.position < position + 8 or due or there < 1500) or false end
             end
             if due and (not best or cost < bestCost) then best, bestCost = stop, cost end
         end
@@ -563,6 +574,27 @@ local function flightStop(top)
     local who = Data.FlightMaster(best.map, best.x, best.y)
     return { type = "flight", key = best.key, stop = best.stop, title = "Get the flight point", guide = top.guide, position = top.position, note = best.before and top.note,
         place = { map = best.map, x = best.x, y = best.y, name = who or "the flight master", kind = who and "npc" or nil } }
+end
+
+-- An inn the route wants as the player's home: a step of its own once they are near it, until the Hearthstone is set there.
+local function homeStop(top)
+    if not (top.quest and top.guide and top.position and top.guide.homes) or Engine.forced or G.char.following or State.inDungeon then return end
+    for _, home in ipairs(top.guide.homes) do
+        local key = ("home:%d:%.0f:%.0f"):format(home.map, home.x, home.y)
+        local index = guideIndex(top.guide)
+        local from = index[home.from]
+        local to = home.to and index[home.to] or from and from + 25
+        local place = { map = home.map, x = home.x, y = home.y, name = home.name, kind = "npc" }
+        if from and top.position >= from and top.position < to and State.map == home.map and (State.DistanceTo(place) or 1e5) < 600
+            and not G.char.learned[key] and not G.char.skipped[key] and not Travel.IsHome(home.town) then
+            return { type = "home", key = key, title = "Set your Hearthstone", town = home.town, guide = top.guide, position = top.position, place = place }
+        end
+    end
+end
+-- The player just made this inn their home.
+function Engine.HomeSet()
+    local step = Engine.step
+    if step and step.type == "home" and State.map == step.place.map and (State.DistanceTo(step.place) or 1e5) < 80 then G.char.learned[step.key] = true end
 end
 
 -------------------------------------------------------------------------------------- progress
@@ -630,7 +662,7 @@ end
 -- unless they picked automatic switching.
 local function suggest()
     Engine.suggestion = nil
-    if Engine.step.hunting or Engine.step.trip or Engine.step.journey or Data.status ~= "ready" or State.dead or State.inDungeon or G.settings.switching == "manual" or G.char.following then return end
+    if Engine.step.type == "spot" or Engine.step.hunting or Engine.step.trip or Engine.step.journey or Data.status ~= "ready" or State.dead or State.inDungeon or G.settings.switching == "manual" or G.char.following then return end
     local kind = Engine.step.type
     local far = kind == "accept" and not Engine.step.position and Engine.step.place.map ~= (G.char.route or State.map) and not Engine.forced
     -- Between chapters of a written route, the next one is offered straight away.
@@ -687,7 +719,7 @@ function Engine.Refresh(reason)
     Engine.options = Engine.Gather()
     if #Engine.options == 0 and next(G.char.skipped) then Engine.onlySkipped = #Engine.Gather(true) > 0 else Engine.onlySkipped = false end
     local step = choose()
-    step = dress(flightStop(step) or step)
+    step = dress(flightStop(step) or homeStop(step) or step)
     Engine.rethink = false
     if before and before.key ~= step.key and before.quest then
         local quest = Tracker.log[before.quest]
@@ -734,14 +766,15 @@ G.On("REFRESH", Engine.Queue)
 
 ----------------------------------------------------------------------------- player's own choices
 
-function Engine.Rethink(reason) Engine.rethink, Engine.forced = true, nil Engine.Refresh(reason or "you asked") end
+function Engine.Rethink(reason) Engine.rethink, Engine.forced, Engine.backTo = true, nil, nil Engine.Refresh(reason or "you asked") end
 
 -- Quests that can't be started if this one is left out.
 function Engine.Blocks(step) return step.quest and step.type ~= "turnin" and Data.followups[step.quest] or 0 end
 
 function Engine.Skip()
     local step = Engine.step
-    if not (step and (step.quest or step.type == "flight")) then return end
+    if step and step.type == "spot" then return Engine.EndSpot() end
+    if not (step and (step.quest or step.type == "flight" or step.type == "home")) then return end
     G.char.skipped[step.key] = true
     if step.quest then
         if G.char.following == step.quest then G.char.following = nil end
@@ -771,28 +804,51 @@ function Engine.Revisit(step)
     Engine.reviewing, Engine.forced = nil, step.key
     Engine.Refresh("revisit")
 end
+-- Leads to a plain place. Whatever Guided was doing goes on afterwards.
+function Engine.GoTo(map, x, y, name)
+    -- The step to come back to. A second place in a row keeps the first one's.
+    local old, step = G.char.spot, Engine.step
+    local back, picked = step and step.key, Engine.forced ~= nil
+    if old then back, picked = old.back, old.picked end
+    G.char.spot = { map = map, x = x, y = y, name = name, back = back, picked = picked }
+    Engine.reviewing = nil
+    Engine.Rethink("you asked for a place")
+end
+function Engine.EndSpot()
+    local spot = G.char.spot or {}
+    G.char.spot, Engine.reviewing = nil, nil
+    Engine.rethink, Engine.backTo, Engine.forced = true, spot.back, spot.picked and spot.back or nil
+    Engine.Refresh("back from a place")
+end
 function Engine.Pick(key)
-    G.char.following = nil
+    G.char.following, G.char.spot, Engine.backTo = nil, nil, nil
     Engine.reviewing, Engine.forced = nil, key
     G.char.skipped[key] = nil
     G.char.hard[tonumber(key:match("%d+")) or 0] = nil
     Engine.Refresh("you picked it")
 end
 -- Stays with this quest until it is handed in, dropped or skipped.
-function Engine.Follow(id)
+-- pickup: led there by GuidedAI. A quest on the route is only led to until it is picked up; from there the route knows best.
+function Engine.Follow(id, pickup)
+    if G.char.spot then G.char.spot = nil Engine.Refresh("you picked something else") end
+    local step = Engine.step
+    local guide = step and step.guide
+    local onRoute = pickup and guide and guide.strict and guideIndex(guide)["accept:" .. id] ~= nil
+    G.char.followPickup = onRoute and not Tracker.log[id] or nil
+    if onRoute and step.quest == id then return Engine.Unfollow() end
     G.char.hunt = nil
     G.char.manual[id], G.char.hard[id] = nil, nil
     for _, kind in ipairs({ "accept", "objective", "turnin" }) do G.char.skipped[kind .. ":" .. id] = nil end
-    Engine.reviewing, Engine.forced, G.char.following = nil, nil, id
+    Engine.reviewing, Engine.forced, Engine.backTo, G.char.following = nil, nil, nil, id
     Engine.Refresh("you picked it")
 end
 function Engine.Hunt()
-    G.char.following, Engine.forced, Engine.reviewing = nil, nil, nil
+    G.char.following, G.char.spot, Engine.forced, Engine.reviewing = nil, nil, nil, nil
     G.char.hunt = { map = State.map, goal = State.level + 1 }
     Engine.Rethink("staying to hunt")
 end
 function Engine.StopHunting() G.char.hunt = nil Engine.Rethink("done hunting") end
-function Engine.Unfollow() G.char.following = nil Engine.Rethink("back to Guided's choice") end
+function Engine.Unfollow() G.char.following, G.char.spot = nil, nil Engine.Rethink("back to Guided's choice") end
 
 -- Everything the player could pick: their whole quest log, then new quests that start in this zone.
 function Engine.Pickable()
@@ -813,6 +869,18 @@ end
 function Engine.MarkDone(id) G.char.manual[id] = true Engine.Rethink("marked finished") end
 function Engine.MarkNotDone(id) G.char.manual[id] = nil Engine.Rethink("marked not finished") end
 function Engine.MarkMissing(id) if G.char.following == id then G.char.following = nil end G.char.unavailable[id] = true Engine.Rethink("quest not there") end
+-- Only someone standing at the spot can tell that a quest isn't there.
+function Engine.CanTellMissing(step)
+    if not (step and step.place and step.place.x) then return true end
+    local yards = step.place.map == State.map and State.DistanceTo(step.place)
+    return yards and yards <= 100 or false
+end
+-- Somebody offers it, so it is there after all.
+function Engine.Offered(id)
+    if not (id and G.char.unavailable[id]) then return end
+    G.char.unavailable[id] = nil
+    Engine.Rethink("quest is there after all")
+end
 function Engine.RestoreSkipped()
     G.char.skipped, G.char.unavailable, G.char.hard = {}, {}, {}
     Engine.Rethink("skipped steps restored")
@@ -823,6 +891,7 @@ function Engine.SetRoute(map, quiet)
         if #G.char.routeHistory > 10 then table.remove(G.char.routeHistory, 1) end
     end
     if not quiet then
+        G.char.spot = nil
         -- The zone of the next chapter is simply following the route. Any other zone is the player's own choice.
         local turn = strictTurn()
         G.char.picked = turn and turn.map ~= map and map or nil

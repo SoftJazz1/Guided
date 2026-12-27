@@ -89,5 +89,8 @@ function Help.TownList()
     if State.level >= 3 and need.food < 10 then list[#list + 1] = drinks[State.class] and "Restock food and water" or "Restock food" end
     if State.level - (G.char.trainedAt or 1) >= 2 and Data.TrainerNear() then list[#list + 1] = "Train new abilities" end
     if Tracker.count >= Tracker.Limit() - 3 then list[#list + 1] = ("Quest log is nearly full (%d of %d)"):format(Tracker.count, Tracker.Limit()) end
+    for _, buy in ipairs(G.Safe("shopping", G.Way.ToBuy) or {}) do
+        list[#list + 1] = ("Buy %s from %s (%.1f, %.1f), for “%s” later"):format(buy.item, buy.seller, buy.x, buy.y, buy.quest)
+    end
     return #list > 0 and list or nil
 end

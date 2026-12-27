@@ -149,6 +149,9 @@ local function isFriend(npc)
     return side ~= nil and side:find(State.faction == "Horde" and "H" or "A") ~= nil
 end
 
+-- Quests that only send the player to someone, and are no longer offered once that person's quest is taken. These are missing
+-- from QuestieDB. Fine Feathered Friend leads to Notation, Notation, Notation: seen in game (2026-12-26) and on warcraft.wiki.gg.
+local LEADS = { [95766] = 95317 }
 -- One record per quest this character could ever do.
 -- chained: part of a long chain the player follows on purpose, so starts inside a dungeon are fine.
 local function build(id, hidden, chained)
@@ -184,7 +187,7 @@ local function build(id, hidden, chained)
         maxLevel = Q.requiredMaxLevel(id) or 0, class = classes ~= 0, start = start, map = start and start.map, item = item or nil,
         any = Q.preQuestSingle(id), all = Q.preQuestGroup(id), exclusive = Q.exclusiveTo(id),
         next = Q.nextQuestInChain(id) or 0, parent = Q.parentQuest(id) or 0,
-        leadsTo = Q.breadcrumbForQuestId(id) or 0, untilDone = Q.availableUntilCompleted(id) or 0,
+        leadsTo = LEADS[id] or Q.breadcrumbForQuestId(id) or 0, untilDone = Q.availableUntilCompleted(id) or 0,
         startingWith = Q.availableStartingWith(id) or 0, blockedBy = Q.disabledByQuest(id) or 0,
         area = sort > 0 and sort or nil,
     }
@@ -387,6 +390,30 @@ local function itemTarget(item, preferMap)
         end
     end
     return { type = best and best.kind == "object" and "gather" or "loot", name = name, from = sources, place = best, npcs = #near > 0 and near or far }
+end
+
+-- Where somebody or something stands in one zone: a list of { x, y }, thinned out when there are very many.
+function Data.Spots(kind, id, map)
+    local out = {}
+    for area, points in pairs(DB and entity(kind).spawns(id) or {}) do
+        if areaToMap[area] == map and not dungeons[area] then
+            for i = 1, #points, math.max(1, math.floor(#points / 60)) do if points[i][1] >= 0 then out[#out + 1] = points[i] end end
+        end
+    end
+    return out
+end
+function Data.NpcName(id) return DB and DB.Npc.name(id) end
+-- What a quest asks for that only shops have: { id, name, sellers this player may talk to }.
+function Data.ShopItems(id)
+    local out = {}
+    for _, entry in ipairs(DB and DB.Quest.Exists(id) and (DB.Quest.objectives(id) or {})[3] or {}) do
+        local item, sellers = entry[1], {}
+        if item ~= DB.Quest.sourceItemId(id) and #(DB.Item.npcDrops(item) or {}) == 0 and #(DB.Item.objectDrops(item) or {}) == 0 then
+            for _, seller in ipairs(DB.Item.vendors(item) or {}) do if isFriend(seller) then sellers[#sellers + 1] = seller end end
+        end
+        if #sellers > 0 then out[#out + 1] = { id = item, name = DB.Item.name(item), sellers = sellers } end
+    end
+    return out
 end
 
 function Data.ItemSource(item) return itemTarget(item, State.map) end
@@ -602,7 +629,27 @@ function Data.TargetFor(id, objective, index)
     return targets[index or 1] or targets[1]
 end
 
+-- The item a quest hands out when it is taken.
+function Data.GivenItem(id)
+    local item = DB and DB.Quest.Exists(id) and DB.Quest.sourceItemId(id)
+    return item and item ~= 0 and item or nil
+end
 function Data.AreaMap(area) return areaToMap and areaToMap[area] end
+-- The zone a text names: the longest zone name in it. loose: a short form of the zone the player is in counts too.
+function Data.MapIn(text, loose)
+    text = text:lower()
+    local best, size = nil, 0
+    local function try(map)
+        local name = map and map ~= 0 and API.MapName(map)
+        name = name and name:lower() or ""
+        if #name > size and text:find(name, 1, true) then best, size = map, #name end
+    end
+    try(G.State.map)
+    for _, map in pairs(areaToMap or {}) do try(map) end
+    local here = (API.MapName(G.State.map) or ""):lower()
+    if not best and loose and #text > 3 and here:find(text, 1, true) then best = G.State.map end
+    return best
+end
 function Data.MapForAreaName(name)
     for area, map in pairs(areaToMap or {}) do
         if map ~= 0 and API.Call("C_Map.GetAreaInfo", area) == name then return map end
