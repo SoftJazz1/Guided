@@ -479,6 +479,53 @@ function Data.Spots(kind, id, map)
     return out
 end
 function Data.NpcName(id) return DB and DB.Npc.name(id) end
+
+-- For GuidedAI: every weapon, armor, recipe, potion and material something is known about, and one line on where it comes from.
+local KINDS = { [0] = "consumable", [2] = "weapon", [4] = "armor", [7] = "material", [9] = "recipe" }
+function Data.ItemIds()
+    local out = {}
+    for _, id in ipairs(DB and DB.Item.GetAllIds() or {}) do if KINDS[DB.Item.class(id)] then out[#out + 1] = id end end
+    table.sort(out)
+    return out
+end
+local function named(source, id, area)
+    local name = source.name(id)
+    if not name then return end
+    local zone = area and area > 0 and (dungeons[area] and dungeons[area][1] or areaToMap[area] and API.MapName(areaToMap[area]))
+    return zone and name .. ", " .. zone or name
+end
+local SIDE = { A = " (Alliance)", H = " (Horde)" }
+function Data.ItemLine(id)
+    local Item, from = DB.Item, {}
+    local name = Item.name(id)
+    if not name then return end
+    for i, quest in ipairs(Item.questRewards(id) or {}) do
+        if i <= 4 and DB.Quest.name(quest) then from[#from + 1] = ("reward of quest %s (%d)"):format(DB.Quest.name(quest), quest) end
+    end
+    local sellers = Item.vendors(id) or {}
+    for i = 1, math.min(3, #sellers) do
+        local who = named(DB.Npc, sellers[i], DB.Npc.zoneID(sellers[i]))
+        if who then from[#from + 1] = "sold by " .. who .. (SIDE[DB.Npc.friendlyToFaction(sellers[i]) or ""] or "") end
+    end
+    if #sellers > 3 then from[#from + 1] = ("and %d more vendors"):format(#sellers - 3) end
+    -- What a vendor sells has that vendor in its list of droppers too.
+    local prey, things = #sellers == 0 and Item.npcDrops(id) or {}, Item.objectDrops(id) or {}
+    if #prey > 5 then from[#from + 1] = ("drops from %d kinds of monsters"):format(#prey)
+    else
+        for _, npc in ipairs(prey) do
+            local who = named(DB.Npc, npc, DB.Npc.zoneID(npc))
+            if who then from[#from + 1] = "drops from " .. who end
+        end
+    end
+    local once = {}
+    for i = 1, math.min(20, #things) do
+        local what = DB.Object.name(things[i])
+        if what and not once[what] and #from < 6 then once[what] = true from[#from + 1] = "found in " .. what end
+    end
+    if #from == 0 then return end
+    local level = Item.itemLevel(id) or 0
+    return ("%s | %s%s%s | %s"):format(name, KINDS[Item.class(id)], level > 0 and ", item level " .. level or "", (Item.requiredLevel(id) or 0) > 1 and ", needs level " .. Item.requiredLevel(id) or "", table.concat(from, "; "))
+end
 -- What a quest asks for that only shops have: { id, name, sellers this player may talk to }.
 function Data.ShopItems(id)
     local out = {}

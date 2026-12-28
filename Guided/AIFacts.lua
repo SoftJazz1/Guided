@@ -183,7 +183,7 @@ end
 
 -- Which character and version a file of facts was written for.
 function Facts.Key()
-    return table.concat({ C_AddOns.GetAddOnMetadata("Guided", "Version") or "?", C_AddOns.GetAddOnMetadata("QuestieDB", "Version") or "?", State.faction or "?", (select(2, UnitClass("player"))) or "?", "r2" }, " ") -- r2: goes up when the routes change
+    return table.concat({ C_AddOns.GetAddOnMetadata("Guided", "Version") or "?", C_AddOns.GetAddOnMetadata("QuestieDB", "Version") or "?", State.faction or "?", (select(2, UnitClass("player"))) or "?", "r3" }, " ") -- r3: goes up when the routes or the kinds of facts change
 end
 
 -- Written a little per frame, never in a fight. The game saves it with Guided's settings at the next /reload or
@@ -191,12 +191,13 @@ end
 function Facts.Write()
     if Facts.writing or Data.status ~= "ready" then return end
     Facts.writing = true
-    local ids, seen, out, at = {}, {}, { quests = {}, journeys = {}, route = {} }, 0
+    local ids, seen, out, at = {}, {}, { quests = {}, journeys = {}, route = {}, items = {} }, 0
     local function want(id) if not seen[id] then seen[id] = true ids[#ids + 1] = id end end
     for _, quest in ipairs(Data.list) do want(quest.id) end
     for _, quest in ipairs(Data.items) do want(quest.id) end
     for _, journey in ipairs(G.Journeys.List()) do for _, step in ipairs(journey.steps) do for _, id in ipairs(step.ids) do want(id) end end end
     table.sort(ids)
+    local things, thing = Data.ItemIds(), 0
     local clock = debugprofilestop or function() return 0 end
     local function work()
         if InCombatLockdown() then return C_Timer.After(2, work) end
@@ -206,6 +207,13 @@ function Facts.Write()
             out.quests[#out.quests + 1] = G.Safe("fact " .. ids[at], questLine, ids[at])
         end
         if at < #ids then return C_Timer.After(0, work) end
+        -- Where items come from, out of the player's own QuestieDB.
+        handled = 0
+        while thing < #things and handled < 150 and clock() - began < 3 do
+            thing, handled = thing + 1, handled + 1
+            out.items[#out.items + 1] = G.Safe("item " .. things[thing], Data.ItemLine, things[thing])
+        end
+        if thing < #things then return C_Timer.After(0, work) end
         G.Safe("facts", chains, function(line) out.journeys[#out.journeys + 1] = line end)
         G.Safe("facts", route, function(line) out.route[#out.route + 1] = line end)
         out.key = Facts.Key()

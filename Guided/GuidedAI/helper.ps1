@@ -10,7 +10,7 @@
 #   - only when you press Set up Claude does it run Anthropic's installer and sign-in (setup-claude.ps1)
 #   - every 30 minutes it asks Guided's GitHub page for the newest version number, to tell you about an update
 #   - only when you press Update, it gets the newest Guided from that page and writes it to Interface\AddOns\Guided (see update.ps1)
-#   - the AI runs locked: it can search the web and use the quest facts, and nothing else (see $Lock and $GptOff)
+#   - the AI runs locked: it can search the web and use the quest and item facts, and nothing else (see $Lock and $GptOff)
 # Adapted from "WoW AI" by chelinho139 (MIT license, see THIRD-PARTY-LICENSE.txt).
 param(
     [string]$AddOns = (Split-Path (Split-Path $PSScriptRoot)),
@@ -133,6 +133,76 @@ public class GuidedStrip {
         }
         Array.Sort(score, order); var o = new StringBuilder();
         for (int k = 0; k < Math.Min(24, order.Length) && -score[k] > Math.Max(1.5, Math.Min(4.5, -score[0] * 0.2)) && o.Length < 9000; k++) { var l = lines[order[k]]; o.Append(l.Length > 520 ? l.Substring(0, 520) + "..." : l).Append('\n'); }
+        return o.ToString();
+    }
+    // One line for each item: what Guided ships, and what the player's own QuestieDB says, each with its name.
+    static string[] Parts(string l) { return l.Split(new[] { " | " }, 3, StringSplitOptions.None); }
+    public static string[] Merge(string[] shipped, string[] own) {
+        var all = new System.Collections.Generic.SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var l in shipped) { var p = Parts(l); if (p.Length == 3) all[ItemKey(p) + "\n" + all.Count] = p[0] + " | " + p[1] + " | WoWSims: " + p[2]; }
+        var first = new System.Collections.Generic.Dictionary<string, string>(); foreach (var k in all.Keys) { var n = k.Split('\n')[0]; if (!first.ContainsKey(n)) first[n] = k; }
+        foreach (var l in own) {
+            var p = Parts(l); if (p.Length != 3) continue; string at;
+            if (first.TryGetValue(ItemKey(p), out at) && all[at].IndexOf(" | QuestieDB: ") < 0) all[at] += " | QuestieDB: " + p[2]; else all[ItemKey(p) + "\n" + all.Count] = p[0] + " | " + p[1] + " | QuestieDB: " + p[2];
+        }
+        var o = new string[all.Count]; all.Values.CopyTo(o, 0); return o;
+    }
+    static string ItemKey(string[] p) { return p[0] + "|" + System.Text.RegularExpressions.Regex.Match(p[1], @"item level (\d+)").Groups[1].Value; }
+    // How alike two words are: the same, the start of it ("wyrm" for Wyrmthalak), or a slip of the finger.
+    static double Alike(string q, string w) {
+        if (q == w) return 1;
+        if (q.Length >= 4 && w.StartsWith(q, StringComparison.Ordinal)) return 0.9;
+        if (w.Length >= 4 && q.StartsWith(w, StringComparison.Ordinal) && q.Length - w.Length <= 2) return 0.85;
+        int may = q.Length >= 8 ? 2 : q.Length >= 5 ? 1 : 0;
+        if (may == 0 || Math.Abs(q.Length - w.Length) > may) return 0;
+        var d = new int[q.Length + 1, w.Length + 1];
+        for (int i = 0; i <= q.Length; i++) for (int j = 0; j <= w.Length; j++) {
+            if (i == 0 || j == 0) { d[i, j] = i + j; continue; }
+            d[i, j] = Math.Min(Math.Min(d[i - 1, j], d[i, j - 1]) + 1, d[i - 1, j - 1] + (q[i - 1] == w[j - 1] ? 0 : 1));
+            if (i > 1 && j > 1 && q[i - 1] == w[j - 2] && q[i - 2] == w[j - 1]) d[i, j] = Math.Min(d[i, j], d[i - 2, j - 2] + 1);
+        }
+        return d[q.Length, w.Length] <= may ? 0.75 : 0;
+    }
+    static readonly string Asking = " of in on is it at to do drop drops dropped droprate dropchance derops rate rates chance percent percentage loot loots item items boss bosses lookup look up search forever classic wow data database man please much many often farm best good better buy sell sold vendor craft make made or my me go so if be by an as we us im ive whats wheres everywhere say says think know level wrong right really still here there then just like use used wear gear upgrade upgrades weapon weapons armor kill find its thanks thank great cool nice ok okay yes no sure hello hey hi why something anything someone gold money time again wait stop help try more dont cant didnt isnt im youre show list ";
+    // The items a question names, also when only part of the name is there or it's misspelled, and what a boss in the question drops.
+    public static string LookItems(string[] lines, string question, string before) {
+        var found = Items(lines, question); return found.Length > 0 || Items0(question).Count > 0 ? found : Items(lines, before);
+    }
+    static System.Collections.Generic.List<string> Items0(string text) {
+        var o = new System.Collections.Generic.List<string>();
+        foreach (var w in Words(text)) { if (Asking.IndexOf(" " + w + " ") >= 0) continue; if (w.Length >= 5 && (Alike(w, "drops") > 0 || Alike(w, "droprate") > 0)) continue; o.Add(w); }
+        return o;
+    }
+    static string Items(string[] lines, string question) {
+        var ask = Items0(question); if (ask.Count == 0 || lines.Length == 0) return "";
+        var names = new System.Collections.Generic.HashSet<string>[lines.Length]; var from = new System.Collections.Generic.HashSet<string>[lines.Length]; var seen = new System.Collections.Generic.Dictionary<string, int>();
+        for (int i = 0; i < lines.Length; i++) {
+            var p = Parts(lines[i]); names[i] = Words(p[0]); from[i] = Words(p.Length > 2 ? p[2] : "");
+            foreach (var x in names[i]) { int n; seen.TryGetValue(x, out n); seen[x] = n + 1; } foreach (var x in from[i]) if (!names[i].Contains(x)) { int n; seen.TryGetValue(x, out n); seen[x] = n + 1; }
+        }
+        // For every word asked, the words in the list it can stand for. An exact one rules out the guesses.
+        var like = new System.Collections.Generic.Dictionary<string, double>[ask.Count];
+        for (int a = 0; a < ask.Count; a++) {
+            like[a] = new System.Collections.Generic.Dictionary<string, double>(); bool exact = seen.ContainsKey(ask[a]);
+            foreach (var w in seen.Keys) { double s = Alike(ask[a], w); if (s > 0 && (!exact || s >= 0.85)) like[a][w] = s; }
+        }
+        Func<string, double> weight = x => Math.Log(1.0 + lines.Length / (double)seen[x]);
+        var score = new double[lines.Length]; var order = new int[lines.Length];
+        for (int i = 0; i < lines.Length; i++) {
+            order[i] = i; double name = 0, whole = 0, source = 0; int hits = 0, there = 0;
+            foreach (var x in names[i]) whole += weight(x);
+            for (int a = 0; a < ask.Count; a++) {
+                double best = 0, other = 0;
+                foreach (var x in like[a]) { if (names[i].Contains(x.Key)) best = Math.Max(best, x.Value * weight(x.Key)); if (from[i].Contains(x.Key)) other = Math.Max(other, x.Value * weight(x.Key)); }
+                if (best > 0) hits++; if (other > 0) there++; name += best; source += other;
+            }
+            // Enough of the name, or enough of who drops it. One common word is neither.
+            double n1 = name > 0 && (hits >= 2 && name >= whole * 0.45 || name >= whole * 0.6) ? name * (0.6 + 0.4 * Math.Min(1, name / whole)) : 0;
+            double n2 = there >= 2 || there == 1 && source > 5.5 && ask.Count == 1 && ask[0].Length >= 4 ? source * 0.8 : 0;
+            score[i] = -Math.Max(n1, n2);
+        }
+        Array.Sort(score, order); var o = new StringBuilder();
+        for (int k = 0; k < Math.Min(30, order.Length) && score[k] < 0 && -score[k] >= -score[0] * 0.6 && o.Length < 6000; k++) { var l = lines[order[k]]; o.Append(l.Length > 420 ? l.Substring(0, 420) + "..." : l).Append('\n'); }
         return o.ToString();
     }
     // Every byte that isn't a plain letter or sign becomes \ddd, so an answer can never be anything but text to the game.
@@ -331,6 +401,11 @@ function Signal($kind, $id) { if ($state.armed -and $state.armed -eq $script:run
 # ---- the quest facts Guided saved
 
 $factsSeen = [DateTime]::MinValue
+# Where items come from: the list Guided ships, and what this PC's own QuestieDB adds to it.
+function MergeItems {
+    $read = { param($file) if (Test-Path -LiteralPath $file) { [IO.File]::ReadAllLines($file, $Utf8) } }
+    Save (Join-Path $FactsDir 'items.txt') (([GuidedStrip]::Merge([string[]]@(& $read (Join-Path $PSScriptRoot 'items.txt')), [string[]]@(& $read (Join-Path $Data 'own-items.txt'))) -join "`n") + "`n")
+}
 function TakeFacts {
     $file = Get-ChildItem (Join-Path $ClientDir 'WTF\Account\*\SavedVariables\Guided.lua') -ErrorAction SilentlyContinue | Sort-Object LastWriteTimeUtc | Select-Object -Last 1
     if (-not $file -or $file.LastWriteTimeUtc -eq $script:factsSeen -or ([DateTime]::UtcNow - $file.LastWriteTimeUtc).TotalSeconds -lt 2) { return }
@@ -340,13 +415,14 @@ function TakeFacts {
         # Guided's own settings are in the same file.
         if ($line -match '^(\w+) = ') { $ours = $Matches[1] -eq 'GuidedAIFacts'; $list = $null; continue }
         if (-not $ours) { continue }
-        if ($line -match '^\s*\["(quests|journeys|route)"\] = \{') { $list = New-Object Collections.Generic.List[string]; $lists[$Matches[1]] = $list }
+        if ($line -match '^\s*\["(quests|journeys|route|items)"\] = \{') { $list = New-Object Collections.Generic.List[string]; $lists[$Matches[1]] = $list }
         elseif ($line -match '^\s*\["key"\] = "([^"\\]*)"') { $key = $Matches[1] }
         elseif ($null -ne $list -and $line -match '^\s*(?:\[\d+\] = )?"(.*)",?(?: -- \[\d+\])?\s*$') { $list.Add(($Matches[1] -replace '\\(.)', '$1')) }
     }
-    if (-not $key -or $lists.Count -ne 3 -or $lists.quests.Count -lt 1) { return }
+    if (-not $key -or @('quests', 'journeys', 'route' | Where-Object { -not $lists.ContainsKey($_) }).Count -or $lists.quests.Count -lt 1) { return }
     if ($key -eq $state.facts -and (Test-Path (Join-Path $FactsDir 'quests.txt'))) { return }
-    foreach ($n in $lists.Keys) { Save (Join-Path $FactsDir "$n.txt") (($lists[$n] -join "`n") + "`n") }
+    if ($lists.items) { Save (Join-Path $Data 'own-items.txt') (($lists.items -join "`n") + "`n"); $lists.Remove('items'); MergeItems }
+    foreach ($n in @($lists.Keys)) { Save (Join-Path $FactsDir "$n.txt") (($lists[$n] -join "`n") + "`n") }
     $state.facts = $key; SaveState
     Say "Quest facts updated: $($lists.quests.Count) quests."
 }
@@ -446,6 +522,12 @@ function Ask($use, $facts, $text, $goOn) {
         $file = Join-Path $FactsDir 'journeys.txt'
         if (-not $goOn -and (Test-Path $file)) { $say += "<journeys>`n" + [IO.File]::ReadAllText($file, $Utf8) + "</journeys>`n`n" }
     }
+    # The items the question names are looked up here, so the answer never starts from memory.
+    $file = Join-Path $FactsDir 'items.txt'
+    if (Test-Path $file) {
+        $hits = [GuidedStrip]::LookItems([IO.File]::ReadAllLines($file, $Utf8), $text, $(if ($goOn) { $script:lastText } else { '' }))
+        if ($hits) { $say += "<items>`n$hits</items>`n`n" }
+    }
     $script:lastText = $text
     try {
         $p = Launch $exe $list $folder
@@ -534,6 +616,7 @@ $found = $null; $made = 0
 function Prepare {
     Tidy
     foreach ($one in 'claude', 'gpt') { Save (Join-Path $Data "rules-$one.txt") ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'rules.txt'), $Utf8) + "`n" + [IO.File]::ReadAllText((Join-Path $PSScriptRoot "rules-$one.txt"), $Utf8)) }
+    MergeItems
     CheckAgents
     $script:found = FindGame
     if ($script:found) { $script:running = $script:found.id }

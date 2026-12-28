@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.8.7 (beta)
+
+### Added
+- **GuidedAI knows where items come from in WoW: Forever.** About 4,100 pieces of gear with their boss, dungeon, profession, reputation or PvP source come with Guided, from the WoWSims Forever database. Your own QuestieDB adds about 11,400 lines on this PC: quest rewards, vendors, recipes, potions and materials.
+- **Half a name or a typo is enough.** "who derops heart of wyrm" finds Heart of Wyrmthalak. You can also ask what a boss drops.
+
+### Changed
+- **GuidedAI looks before it answers.** Forever data first, then the web, and no more answers from Classic memory.
+- **Drop chances come with the site they're from.** If there's only a Classic number, it says so.
+
+### Known limits
+- Tested outside the game only so far.
+- The item lists have no drop chances, so GuidedAI searches the web for those. Numbers on the web can be wrong.
+- Some boss drops in the WoWSims list come from older AtlasLoot lists, so a few may not match Forever.
+- The part from QuestieDB arrives after you open GuidedAI's chat in game once and then /reload.
+
 ## 1.8.6 (beta)
 
 ### Added

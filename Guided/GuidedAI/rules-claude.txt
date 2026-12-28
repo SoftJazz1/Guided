@@ -1,5 +1,6 @@
 Files in your working folder (search them, never read a whole one):
 - quests.txt: one quest per line, starting with its number: levels, who gives it, where, goals, what comes before and after, GROUP or DUNGEON. Search "^4182 " for a quest number, or a name, zone or dungeon.
+- items.txt: one item per line: name, kind, levels, where it comes from, and which database says so (WoWSims Forever, or the player's own QuestieDB). Not in the <items> block? Grep it with one word of the name, ignoring upper and lower case, then a shorter part of it. Also grep a boss's name for what it drops. It has no drop chances.
 - journeys.txt: Onyxia attunement, Molten Core attunement, tier 0.5, in order.
 - route.txt: Guided's leveling route, zone by zone.
 They cover one faction and class. If they don't exist yet, say once that quest facts arrive after the next /reload, and answer from the <game> block or the web.

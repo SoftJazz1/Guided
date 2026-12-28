@@ -65,7 +65,7 @@ GuidedAI is only in the **`with-AI`** zip. The normal Guided zip has none of it:
 | Passes the answer to the game with tiny empty files in `Guided\GuidedAI\signals`. Nothing is added to AddOns outside the Guided folder | Read or change the game's memory or connection |
 | When you press **Update**, downloads the newest version from this page, checks it and installs it in `AddOns\Guided` | Install anything on its own. It only checks this page for a newer version every 30 minutes and tells you |
 | When you press **Set up Claude**, runs Anthropic's own installer and sign-in in a separate window | See your password |
-| Lets the AI search the web and use Guided's quest facts | Let the AI run programs, change files, open your other files or use your connected accounts |
+| Lets the AI search the web and use Guided's quest and item facts | Let the AI run programs, change files, open your other files or use your connected accounts |
 
 **Setup**
 
@@ -80,7 +80,7 @@ GuidedAI is only in the **`with-AI`** zip. The normal Guided zip has none of it:
 
 **To remove it:** switch off **Start with Windows** if it's on, close GuidedAI, install the normal Guided zip, then delete the `Guided\GuidedAI` folder in AddOns and `%LOCALAPPDATA%\GuidedAI`.
 
-The link is adapted from [WoW AI](https://github.com/chelinho139/wow-ai) by chelinho139 (MIT license, included).
+The link is adapted from [WoW AI](https://github.com/chelinho139/wow-ai) by chelinho139 (MIT license, included). Where gear comes from is taken from the [WoWSims Forever](https://github.com/wowsims/forever) database (MIT license, included). Your own QuestieDB adds quest rewards, vendors and more on your PC.
 
 ## Commands
 
