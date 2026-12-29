@@ -21,7 +21,7 @@ local WINGS = {
     blackmaw = { "Blackmaw Hold", 16554, "Blackmaw Hold" },
 }
 Gear.Wings = WINGS
-local REAL = 226404
+local REAL, REAL_CURRENCY = 226404, 3469 -- the old bag item, and the currency Forever counts them in
 local REALS = "Tarnished Undermine Reals"
 local TRADER = { map = 1434, x = 28.5, y = 75.9, name = "Pix Xizzix", kind = "npc" }
 
@@ -242,6 +242,12 @@ local function count(id)
     local n = API.Call("C_Item.GetItemCount", id, true) -- worn, in the bags or in the bank
     return type(n) == "number" and not (issecretvalue and issecretvalue(n)) and n or 0
 end
+local function purse()
+    local info = API.Call("C_CurrencyInfo.GetCurrencyInfo", REAL_CURRENCY)
+    local n = type(info) == "table" and info.quantity
+    return count(REAL) + (type(n) == "number" and not (issecretvalue and issecretvalue(n)) and n or 0)
+end
+Gear.Reals = purse
 function Gear.Has(id) return store().mine[id] == true or count(id) > 0 end
 function Gear.Marked(id) return store().mine[id] == true end
 function Gear.Mark(id) local saved = store() saved.mine[id] = not saved.mine[id] or nil changed() end
@@ -429,7 +435,7 @@ function Gear.Step()
         if item.boss then group(groups, item.wing, { text = item[1], from = item.boss }) end
         if item.buy then buy[#buy + 1] = item[1] end
         if item.reals then
-            local short = item.reals - count(REAL)
+            local short = item.reals - purse()
             if short <= 0 and State.level >= 60 then
                 offer({ type = "gear", key = "gear:trader", title = "Buy " .. item[1], shop = true, cost = item.reals, place = TRADER, lines = {}, journey = true }, 1500)
             else reals = math.min(reals or 999, short) end
@@ -508,7 +514,7 @@ end
 local before
 function Gear.Bags()
     if not Gear.On() then before = nil return end
-    local now, sign = {}, { count(REAL) }
+    local now, sign = {}, { purse() }
     for _, one in ipairs((Gear.Status())) do if one.id then now[one.id] = one.has sign[#sign + 1] = one.has and 1 or 0 end end
     for id in pairs(TAKES) do sign[#sign + 1] = count(id) end
     now.sign = table.concat(sign, ",")
@@ -593,7 +599,7 @@ function Gear.Facts(question)
         elseif one.has then owned[#owned + 1] = ("%s (%s)"):format(item[1], slot)
         elseif item.wing then add(1, WINGS[item.wing][1], ("%s (%s) from %s"):format(item[1], slot, item.boss))
         elseif item.quest then add(2, Gear.How(one.id):gsub("%.$", ""), ("%s (%s)"):format(item[1], slot))
-        elseif item.reals then add(3, ("Pix Xizzix in Booty Bay, for %s (you have %d)"):format(REALS, count(REAL)), ("%s (%s) %d"):format(item[1], slot, item.reals))
+        elseif item.reals then add(3, ("Pix Xizzix in Booty Bay, for %s (you have %d)"):format(REALS, purse()), ("%s (%s) %d"):format(item[1], slot, item.reals))
         else add(4, "Auction house", ("%s (%s)%s"):format(item[1], slot, item.by and " or made with " .. item.by or "")) end
     end
     table.sort(places, function(a, b) if a.sort ~= b.sort then return a.sort < b.sort end return a.place < b.place end)

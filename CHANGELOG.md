@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.10 (beta)
+
+### Fixed
+- **Tarnished Undermine Reals are counted.** Forever keeps them as a currency, but Guided looked for the old bag item, so it always said you had 0. It now knows when you can afford a piece from Pix Xizzix, and so does GuidedAI.
+
+### Known limits
+- The currency's number comes from the game's own tables. Not tested in game yet.
+
 ## 1.8.9 (beta)
 
 ### Added
