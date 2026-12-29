@@ -188,7 +188,7 @@ function Chat.Send(text)
     text = (text or ""):gsub("^%s+", ""):gsub("%s+$", "")
     if text == "" or waiting or not Link.Installed() then return end
     problem = nil
-    if Link.Send(fresh and "new" or "ask", G.Safe("assistant facts", Facts.Now) or "", text, answered) then
+    if Link.Send(fresh and "new" or "ask", G.Safe("assistant facts", Facts.Now, Link.Room(text), text) or "", text, answered) then
         waiting, fresh, connecting = GetTime(), false, false
         for _, line in ipairs(lines) do line.go = nil end
         lines[#lines + 1] = { me = true, text = text }

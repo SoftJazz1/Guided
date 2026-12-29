@@ -499,6 +499,23 @@ function Finish($text, $failed) {
     if ($failed) { Say $text Yellow } else { Say "$($Names[$answer.agent]) answered." Green }
 }
 $lastText = ''
+# What the conversation has heard already, so a follow-up carries only what is new. Counts once an answer came back.
+$heard = @{ session = ''; facts = @{}; lines = @{} }
+function Topic($line) { $n = $line.IndexOf(':'); if ($n -gt 0) { $line.Substring(0, $n) } else { $line } }
+function Changed($facts, $old) {
+    $lines = @($facts -split "`n" | Where-Object { $_ }); $now = @{}; foreach ($l in $lines) { $now[(Topic $l)] = $l }
+    $out = @($lines | Where-Object { $old[(Topic $_)] -cne $_ })
+    $gone = @($old.Keys | Where-Object { -not $now.ContainsKey($_) -and $_ -notmatch '^(Left out|Second choices|Gear list)' -and "$($now['Left out for lack of room'])".IndexOf($_) -lt 0 } | Sort-Object)
+    if ($gone.Count) { $out += 'No longer true: ' + ($gone -join ', ') }
+    return $out -join "`n"
+}
+function Fresh($block, $old) {
+    $lines = @($block -split "`n" | Where-Object { $_ }); if (-not $lines.Count) { return '' }
+    $new = @($lines | Where-Object { -not $old.ContainsKey($_) })
+    $again = @($lines | Where-Object { $old.ContainsKey($_) } | Select-Object -First 8 | ForEach-Object { ($_ -split ' \| ')[0] })
+    if ($again.Count) { $new += 'Also fitting, from the lines you got earlier in this chat: ' + ($again -join ', ') }
+    return ($new -join "`n") + "`n"
+}
 function Ask($use, $facts, $text, $goOn) {
     $agent = Choose $use
     $answer.agent = [string]$agent
@@ -506,7 +523,12 @@ function Ask($use, $facts, $text, $goOn) {
     $id = [Guid]::Empty
     $goOn = $goOn -and $state.agent -eq $agent -and [Guid]::TryParse($state.session, [ref]$id)
     $rules = Join-Path $Data "rules-$agent.txt"
-    $say = "<game>`n$facts`n</game>`n`n"
+    $known = if ($goOn -and $heard.session -eq $state.session) { $heard } else { @{ facts = @{}; lines = @{} } }
+    $news = if ($facts -and $known.facts.Count) { Changed $facts $known.facts } else { $facts }
+    $say = if ($news -or -not $known.facts.Count) { "<game>`n$news`n</game>`n`n" } else { '' }
+    $sent = @{ facts = $known.facts.Clone(); lines = $known.lines.Clone() }
+    foreach ($l in $facts -split "`n") { if ($l) { $sent.facts[(Topic $l)] = $l } }
+    if ($news -match '(?m)^No longer true: ') { $still = @($facts -split "`n" | ForEach-Object { Topic $_ }); foreach ($k in @($sent.facts.Keys)) { if ($k -notin $still) { $sent.facts.Remove($k) } } }
     if ($agent -eq 'claude') {
         $exe = FindClaude; $folder = $FactsDir
         $list = @('-p', '--output-format', 'json', '--model', 'sonnet', '--system-prompt-file', $rules) + $Lock
@@ -518,7 +540,11 @@ function Ask($use, $facts, $text, $goOn) {
         $list += $GptLock + $script:gptOffArgs + @('-c', "model_instructions_file='$rules'"); if ($goOn) { $list += $id.ToString() }
         $list += '-'
         $file = Join-Path $FactsDir 'quests.txt'
-        if (Test-Path $file) { $say += "<quests>`n" + [GuidedStrip]::Look([IO.File]::ReadAllLines($file, $Utf8), $text, $(if ($goOn) { $script:lastText } else { '' }), $facts) + "</quests>`n`n" }
+        if (Test-Path $file) {
+            $hits = [GuidedStrip]::Look([IO.File]::ReadAllLines($file, $Utf8), $text, $(if ($goOn) { $script:lastText } else { '' }), $facts)
+            $say += "<quests>`n" + (Fresh $hits $known.lines) + "</quests>`n`n"
+            foreach ($l in $hits -split "`n") { if ($l) { $sent.lines[$l] = $true } }
+        }
         $file = Join-Path $FactsDir 'journeys.txt'
         if (-not $goOn -and (Test-Path $file)) { $say += "<journeys>`n" + [IO.File]::ReadAllText($file, $Utf8) + "</journeys>`n`n" }
     }
@@ -526,12 +552,12 @@ function Ask($use, $facts, $text, $goOn) {
     $file = Join-Path $FactsDir 'items.txt'
     if (Test-Path $file) {
         $hits = [GuidedStrip]::LookItems([IO.File]::ReadAllLines($file, $Utf8), $text, $(if ($goOn) { $script:lastText } else { '' }))
-        if ($hits) { $say += "<items>`n$hits</items>`n`n" }
+        if ($hits) { $say += "<items>`n$(Fresh $hits $known.lines)</items>`n`n"; foreach ($l in $hits -split "`n") { if ($l) { $sent.lines[$l] = $true } } }
     }
     $script:lastText = $text
     try {
         $p = Launch $exe $list $folder
-        $script:job = @{ p = $p; out = $p.StandardOutput.ReadToEndAsync(); err = $p.StandardError.ReadToEndAsync(); since = Get-Date; agent = $agent }
+        $script:job = @{ p = $p; out = $p.StandardOutput.ReadToEndAsync(); err = $p.StandardError.ReadToEndAsync(); since = Get-Date; agent = $agent; sent = $sent }
         $bytes = $Utf8.GetBytes($say + $text)
         $p.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length); $p.StandardInput.Close()
     } catch { StopJob; Finish "$($Names[$agent]) couldn't be started." $true }
@@ -565,10 +591,10 @@ function CheckJob {
         if (((Get-Date) - $script:job.since).TotalSeconds -gt $Wait) { StopJob; Finish 'That took too long. Try again.' $true }
         return
     }
-    $out, $err, $agent = $script:job.out.Result, $script:job.err.Result, $script:job.agent
+    $out, $err, $agent, $sent = $script:job.out.Result, $script:job.err.Result, $script:job.agent, $script:job.sent
     $script:job = $null
     $got = if ($agent -eq 'gpt') { ReadGpt $out } else { ReadClaude $out }
-    if ($got.text) { $state.session = $got.session; $state.agent = $agent; SaveState; Finish $got.text $false; return }
+    if ($got.text) { $state.session = $got.session; $state.agent = $agent; SaveState; $script:heard = @{ session = $got.session; facts = $sent.facts; lines = $sent.lines }; Finish $got.text $false; return }
     $why = if ($got.why) { $got.why } elseif ($got.Count) { '' } else { ($err + ' ' + $out).Trim() }
     if ($why -match '(?i)/login|not logged in|authenticat|oauth|\b401\b|unauthorized') { $have[$agent] = 'signin'; $why = "$($Names[$agent]) is not signed in. Guided's Settings, AI shows how." }
     elseif ($why -match '(?i)unknown option|unexpected argument|unknown feature') { $why = "Your $($Names[$agent]) program is too old for this. Update it, then ask again." }

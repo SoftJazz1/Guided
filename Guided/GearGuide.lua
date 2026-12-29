@@ -562,12 +562,60 @@ function Gear.Shopping(entry, use, have)
     return pieces, made, quests
 end
 
--- For GuidedAI: the choices and how far along they are.
-function Gear.Facts()
+-- For GuidedAI: what is still missing, by the place it comes from, so "what do I need in Scholomance" is one look.
+-- The second line is what else dungeons have for a slot that is still open: those the question names, or all of them.
+local CALLED = { ubrs = { "ubrs", "upper", "spire", "brs" }, lbrs = { "lbrs", "lower", "spire", "brs" }, brd = { "brd", "depths" }, scholo = { "schol" }, living = { "strat" }, undead = { "strat" },
+    dme = { "dme", "dm", "dire" }, dmw = { "dmw", "dm", "dire" }, dmn = { "dmn", "dm", "dire" }, mara = { "mara" }, terrace = { "terrace", "shaper" }, blackmaw = { "blackmaw" } }
+local function named(question)
+    local out
+    for wing, words in pairs(CALLED) do
+        for i, word in ipairs(words) do
+            -- "upper spire" is one half of it. Only "spire" is both.
+            local other = wing == "ubrs" and question:find("%f[%w]lower") or wing == "lbrs" and question:find("%f[%w]upper")
+            if question:find("%f[%w]" .. word .. (#word < 4 and "%f[%W]" or "")) and not (i > 2 and other) then out = out or {} out[wing] = true end
+        end
+    end
+    return out
+end
+function Gear.Facts(question)
+    local only = named((question or ""):lower())
     local guide = Gear.Guide()
     if not guide then return end
     local list, have, total = Gear.Status()
-    local out = {}
-    for _, one in ipairs(list) do out[#out + 1] = one.slot.name .. ": " .. (one.id and ITEMS[one.id][1] .. (one.has and " (have it)" or " (" .. Gear.How(one.id) .. ")") or "left out") end
-    return ("%s, %s, %d of %d pieces: %s"):format(guide.name, Gear.On() and "being followed" or "not being followed", have, total, table.concat(out, "; "))
+    local places, at, owned, out = {}, {}, {}, {}
+    local function add(sort, place, text)
+        if not at[place] then at[place] = { sort = sort, place = place } places[#places + 1] = at[place] end
+        table.insert(at[place], text)
+    end
+    for _, one in ipairs(list) do
+        local slot, item = one.slot.name:lower(), one.id and ITEMS[one.id]
+        if not item then out[#out + 1] = slot
+        elseif one.has then owned[#owned + 1] = ("%s (%s)"):format(item[1], slot)
+        elseif item.wing then add(1, WINGS[item.wing][1], ("%s (%s) from %s"):format(item[1], slot, item.boss))
+        elseif item.quest then add(2, Gear.How(one.id):gsub("%.$", ""), ("%s (%s)"):format(item[1], slot))
+        elseif item.reals then add(3, ("Pix Xizzix in Booty Bay, for %s (you have %d)"):format(REALS, count(REAL)), ("%s (%s) %d"):format(item[1], slot, item.reals))
+        else add(4, "Auction house", ("%s (%s)%s"):format(item[1], slot, item.by and " or made with " .. item.by or "")) end
+    end
+    table.sort(places, function(a, b) if a.sort ~= b.sort then return a.sort < b.sort end return a.place < b.place end)
+    for i, place in ipairs(places) do places[i] = place.place .. ": " .. table.concat(place, ", ") end
+    local text = ("Gear list: %s, %s, %d of %d pieces. "):format(guide.name, Gear.On() and "being followed" or "not being followed", have, total)
+        .. (#places > 0 and "Missing, by source: " .. table.concat(places, "; ") .. ". " or "Nothing is missing. ")
+        .. (#owned > 0 and "Has: " .. table.concat(owned, ", ") .. ". " or "") .. (#out > 0 and "Slots left out: " .. table.concat(out, ", ") .. "." or "")
+    local others, seen = {}, {}
+    for _, one in ipairs(list) do
+        if one.id and not one.has then
+            for _, id in ipairs(Gear.Options(one.slot)) do
+                local item = ITEMS[id]
+                if id ~= one.id and item.wing and (not only or only[item.wing]) and not seen[id] and not Gear.Has(id) then
+                    seen[id] = true
+                    local place = WINGS[item.wing][1]
+                    if not others[place] then others[place] = {} others[#others + 1] = place end
+                    table.insert(others[place], ("%s (%s)"):format(item[1], one.slot.name:lower():gsub(" %d$", "")))
+                end
+            end
+        end
+    end
+    table.sort(others)
+    for i, place in ipairs(others) do others[i] = place .. ": " .. table.concat(others[place], ", ") end
+    return (text:gsub("%s+$", "")), others[1] and "Second choices for the missing slots" .. (only and ", in the places asked about: " or ": ") .. table.concat(others, "; ") or nil
 end

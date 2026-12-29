@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.8.8 (beta)
+
+### Fixed
+- **GuidedAI gets your whole gear list.** It was cut off partway for anyone with a lot going on, so answers about dungeons missed pieces.
+
+### Changed
+- **The gear list is sorted by where each piece comes from,** so "how much gear do I need in LBRS" has a straight answer. Ask about a dungeon, and it also hears the second choices from there.
+- **Fewer tokens.** Follow-up questions send only what changed, not everything again.
+- **If something doesn't fit, whole lines are left out and GuidedAI is told which.** It no longer takes half a list for a whole one.
+
+### Known limits
+- The new questions were tried with the real Claude outside the game. Not tested in game yet, and not with GPT.
+- After GuidedAI restarts, the first question sends everything once more.
+
 ## 1.8.7 (beta)
 
 ### Added

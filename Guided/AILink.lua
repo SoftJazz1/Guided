@@ -189,6 +189,9 @@ local function tick()
     C_Timer.After(job.told and 0.01 or 0.25, tick)
 end
 
+-- How much room a question leaves for the facts.
+function Link.Room(text) return MOST - 40 - #text end
+
 -- kind: "hello" (are you there?), "check" (which AIs are ready now?), "new" (a new conversation) or "ask" (goes on with the last one).
 -- done(result, text): done, failed, offline, late, sound, or reload (the answer is there, but only a /reload brings it).
 function Link.Send(kind, facts, text, done)

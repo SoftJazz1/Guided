@@ -76,27 +76,59 @@ function Facts.Experience()
         have, need, need - have, State.level + 1, ready[1], ready[2], here[1], here[2], all[1], all[2])
 end
 
-function Facts.Now()
+-- Everything in one text of at most this many bytes. What doesn't fit goes line by line, the least useful first, and the
+-- last line says so: the AI must never take half a list for a whole one.
+local ROOM = 2500
+local function fit(lines, room)
+    local size, gone = 0, {}
+    for _, line in ipairs(lines) do size = size + #line.text + 1 end
+    while size > room - (gone[1] and 60 + #table.concat(gone, ", ") or 0) do
+        local at
+        for i, line in ipairs(lines) do if line.rank > 0 and (not at or line.rank >= lines[at].rank) then at = i end end
+        if not at then break end
+        local line = table.remove(lines, at)
+        size = size - #line.text - 1
+        gone[#gone + 1] = line.text:match("^([^:]+):") or "?"
+    end
+    local out = {}
+    for i, line in ipairs(lines) do out[i] = line.text end
+    if gone[1] then out[#out + 1] = "Left out for lack of room: " .. table.concat(gone, ", ") end
+    return short(table.concat(out, "\n"), room)
+end
+
+-- The second choices are long, so they come first in line only for a question about gear or a dungeon.
+local ABOUT_GEAR = { "gear", "item", "piece", "bis", "upgrade", "drop", "loot", "wear", "slot", "weapon", "sword", "dagger", "trinket", "ring", "neck", "cloak", "chest", "boots", "gloves", "belt",
+    "legs", "helm", "shoulder", "bracer", "wrist", "dungeon", "farm", "lbrs", "ubrs", "brd", "spire", "blackrock", "scholo", "strat", "dire maul", "dme", "dmw", "dmn", "mara", "blackmaw", "terrace" }
+local function aboutGear(question)
+    question = (question or ""):lower()
+    for _, word in ipairs(ABOUT_GEAR) do if question:find("%f[%w]" .. word) then return true end end
+    return false
+end
+
+function Facts.Now(room, question)
     if not (G.char and G.char.setup) then return "" end
     local out, step = {}, Engine.step
+    -- 0 always stays. The higher the number, the sooner it goes.
+    local ranks = {}
+    local function add(rank, text) if text then out[#out + 1] = text ranks[#out] = rank end end
     out[1] = ("Player: level %d %s %s, %s"):format(State.level, UnitRace("player") or "", (UnitClass("player")) or "", State.faction or "")
     out[2] = "Where: " .. (State.zone or G.API.MapName(State.map) or "?") .. (State.inDungeon and " (inside a dungeon)" or State.x and State.y and (" %.1f, %.1f"):format(State.x, State.y) or "")
-    out[#out + 1] = Facts.Experience()
+    add(4, Facts.Experience())
     if step then
         local line = "Guided's current step: " .. (step.title or "") .. ". " .. G.StepText.For(step, "normal"):gsub("%s*\n+%s*", " ")
         if step.quest then line = line .. " (quest " .. step.quest .. ")" end
         if step.place and step.place.x then line = line .. " At " .. where(step.place) .. "." end
         out[#out + 1] = short(line, 420)
         local way = Facts.Way(step)
-        if way then out[#out + 1] = "The way there: " .. way end
+        add(2, way and "The way there: " .. way)
         local info = Engine.RouteInfo()
         if info.total > 0 then out[#out + 1] = ("Guided's route: %s, %d of %d done"):format(info.name, info.done, info.total) end
     end
     local zones = {}
     for _, route in ipairs(Data.status == "ready" and G.Selector.Routes() or {}) do
-        if route.usable and #zones < 16 then zones[#zones + 1] = ("%s (route %d, levels %d-%d)"):format(route.name, route.map, route.low, route.high) end
+        if route.usable and #zones < 16 then zones[#zones + 1] = ("%s %d %d-%d"):format(route.name, route.map, route.low, route.high) end
     end
-    if zones[1] then out[#out + 1] = "Routes Guided can switch to: " .. table.concat(zones, ", ") end
+    if zones[1] then add(6, "Routes Guided can switch to (zone, route number, levels): " .. table.concat(zones, ", ")) end
     for _, journey in ipairs(G.Journeys.List()) do
         local done, now = G.Journeys.Status(journey)
         local line = ("%s: %d of %d quests done"):format(journey.name, done, journey.total)
@@ -109,9 +141,9 @@ function Facts.Now()
             end
             line = line .. "; next: " .. table.concat(names, "; ")
         end
-        out[#out + 1] = line
+        add(3, line)
     end
-    out[#out + 1] = "Ways into new zones: " .. newZones(Facts.Way(step))
+    add(5, "Ways into new zones: " .. newZones(Facts.Way(step)))
     local log = {}
     for id, quest in pairs(Tracker.log) do
         local left = {}
@@ -120,9 +152,18 @@ function Facts.Now()
         log[#log + 1] = ("%s (%d%s%s)"):format(questName(id), id, quest.ready and ", ready to hand in" or #left > 0 and " " .. table.concat(left, " ") or "", xp and (", %d XP"):format(xp) or "")
     end
     table.sort(log)
-    out[#out + 1] = "Quest log: " .. (#log > 0 and table.concat(log, ", ") or "empty")
-    out[#out + 1] = G.Gear and G.Gear.Facts() or nil
-    return short(table.concat(out, "\n"), 2500)
+    local all, shown = #log, table.concat(log, ", ")
+    while #shown > 1100 do log[#log] = nil shown = table.concat(log, ", ") end
+    add(0, "Quest log: " .. (all == 0 and "empty" or shown) .. (#log < all and (", and %d more that didn't fit"):format(all - #log) or ""))
+    if G.Gear then
+        local list, others = G.Gear.Facts(question)
+        local asked = aboutGear(question)
+        -- A list nobody follows is only worth its room when they ask.
+        if G.Gear.On() or asked then add(0, list) add(asked and 2 or 7, others) end
+    end
+    local lines = {}
+    for i, text in ipairs(out) do lines[i] = { text = text, rank = ranks[i] or 0 } end
+    return fit(lines, room or ROOM)
 end
 
 --------------------------------------------------------------------------------- the quest facts
