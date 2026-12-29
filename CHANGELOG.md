@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.8.9 (beta)
+
+### Added
+- **GuidedAI knows what you're wearing.** It gets every piece you have on, your weapon enchants by name, and which slots have no enchant. Ask "what should I upgrade first" without listing your gear.
+- What you wear is also saved with your character's Guided settings on your PC, so it's there after a `/reload`.
+
+### Known limits
+- Tested outside the game only so far.
+- Weapon poisons and oils aren't included. Armor enchants only show as "enchanted", without the name.
+
 ## 1.8.8 (beta)
 
 ### Fixed

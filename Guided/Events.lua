@@ -35,7 +35,15 @@ function on.PLAYER_LOGIN()
     G.Start()
     Main.UpdateVisibility()
 end
-function on.PLAYER_ENTERING_WORLD() API.ForgetWorldCache() G.Fire("REFRESH", "entered world") end
+-- What's worn is saved with the character. A swap of several pieces is read once, and the game needs a moment after loading.
+local reading
+local function worn(wait)
+    if not G.AIFacts or reading then return end -- not in the plain version
+    reading = true
+    C_Timer.After(wait, function() reading = nil G.Safe("worn gear", G.AIFacts.Worn) end)
+end
+function on.PLAYER_EQUIPMENT_CHANGED() worn(1) end
+function on.PLAYER_ENTERING_WORLD() API.ForgetWorldCache() worn(5) G.Fire("REFRESH", "entered world") end
 function on.NAME_PLATE_UNIT_ADDED(unit) G.Tags.Added(unit) G.Stats.Saw(unit) end
 function on.PLAYER_TARGET_CHANGED() G.Stats.Saw("target") end
 function on.UPDATE_MOUSEOVER_UNIT() G.Stats.Saw("mouseover") end

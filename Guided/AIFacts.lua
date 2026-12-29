@@ -76,6 +76,35 @@ function Facts.Experience()
         have, need, need - have, State.level + 1, ready[1], ready[2], here[1], here[2], all[1], all[2])
 end
 
+-- What the character wears, straight from the game: slot number, the slot's name, and whether players enchant it.
+local WORN = { { 1, "head" }, { 2, "neck" }, { 3, "shoulders" }, { 15, "back", true }, { 5, "chest", true }, { 9, "wrists", true }, { 10, "hands", true }, { 6, "waist" }, { 7, "legs" }, { 8, "feet", true },
+    { 11, "ring 1" }, { 12, "ring 2" }, { 13, "trinket 1" }, { 14, "trinket 2" }, { 16, "main hand", true }, { 17, "off hand", true }, { 18, "ranged" } }
+-- The common weapon enchants by the number in the item link. Any other one is just called enchanted.
+local ENCHANTS = { [803] = "Fiery Weapon", [1894] = "Icy Chill", [1897] = "Superior Striking", [1898] = "Lifestealing", [1899] = "Unholy Weapon", [1900] = "Crusader", [2504] = "Spell Power", [2505] = "Healing Power",
+    [2564] = "Agility", [2567] = "Mighty Spirit", [2568] = "Mighty Intellect", [2646] = "2H Agility", [7940] = "Grand Crusader", [7942] = "Grand Sorcerer" }
+function Facts.Worn()
+    local list, empty, bare, saved = {}, {}, {}, {}
+    for _, slot in ipairs(WORN) do
+        local link = G.API.Call("GetInventoryItemLink", "player", slot[1])
+        if issecretvalue and issecretvalue(link) then link = nil end
+        local id, enchant, name
+        if type(link) == "string" then
+            id, enchant = link:match("item:(%d+):(%d*)")
+            name = link:match("%[(.-)%]")
+        end
+        if id and name and name ~= "" then
+            enchant = tonumber(enchant) or 0
+            list[#list + 1] = ("%s (%s%s)"):format(name, slot[2], enchant > 0 and ", " .. (ENCHANTS[enchant] or "enchanted") or "")
+            if slot[3] and enchant == 0 and (slot[1] ~= 17 or (select(6, G.API.Call("C_Item.GetItemInfoInstant", tonumber(id)))) == 2) then bare[#bare + 1] = slot[2] end
+            saved[slot[2]] = { tonumber(id), name, enchant }
+        else empty[#empty + 1] = slot[2] end
+    end
+    -- Nothing at all means the game hasn't loaded it yet, not a naked character.
+    if not list[1] then return end
+    if G.char then G.char.worn = saved end
+    return "Wearing: " .. table.concat(list, ", ") .. "." .. (bare[1] and " Not enchanted: " .. table.concat(bare, ", ") .. "." or "") .. (empty[1] and " Empty or not read: " .. table.concat(empty, ", ") .. "." or "")
+end
+
 -- Everything in one text of at most this many bytes. What doesn't fit goes line by line, the least useful first, and the
 -- last line says so: the AI must never take half a list for a whole one.
 local ROOM = 2500
@@ -98,7 +127,7 @@ end
 
 -- The second choices are long, so they come first in line only for a question about gear or a dungeon.
 local ABOUT_GEAR = { "gear", "item", "piece", "bis", "upgrade", "drop", "loot", "wear", "slot", "weapon", "sword", "dagger", "trinket", "ring", "neck", "cloak", "chest", "boots", "gloves", "belt",
-    "legs", "helm", "shoulder", "bracer", "wrist", "dungeon", "farm", "lbrs", "ubrs", "brd", "spire", "blackrock", "scholo", "strat", "dire maul", "dme", "dmw", "dmn", "mara", "blackmaw", "terrace" }
+    "legs", "helm", "shoulder", "bracer", "wrist", "dungeon", "farm", "enchant", "cape", "hands", "feet", "worn", "equip", "lbrs", "ubrs", "brd", "spire", "blackrock", "scholo", "strat", "dire maul", "dme", "dmw", "dmn", "mara", "blackmaw", "terrace" }
 local function aboutGear(question)
     question = (question or ""):lower()
     for _, word in ipairs(ABOUT_GEAR) do if question:find("%f[%w]" .. word) then return true end end
@@ -155,6 +184,7 @@ function Facts.Now(room, question)
     local all, shown = #log, table.concat(log, ", ")
     while #shown > 1100 do log[#log] = nil shown = table.concat(log, ", ") end
     add(0, "Quest log: " .. (all == 0 and "empty" or shown) .. (#log < all and (", and %d more that didn't fit"):format(all - #log) or ""))
+    add(aboutGear(question) and 0 or 5, Facts.Worn())
     if G.Gear then
         local list, others = G.Gear.Facts(question)
         local asked = aboutGear(question)
