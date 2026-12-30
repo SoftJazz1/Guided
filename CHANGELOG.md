@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.12 (beta)
+
+### Fixed
+- **New enchants are saved right away.** Guided only read your gear again when you swapped a piece, so an enchant on something you were already wearing showed up in the saved gear one `/reload` late.
+
+### Known limits
+- Tested outside the game only so far.
+
 ## 1.8.11 (beta)
 
 ### Added

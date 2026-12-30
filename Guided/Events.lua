@@ -43,6 +43,7 @@ local function worn(wait)
     C_Timer.After(wait, function() reading = nil G.Safe("worn gear", G.AIFacts.Worn) end)
 end
 function on.PLAYER_EQUIPMENT_CHANGED() worn(1) end
+function on.UNIT_INVENTORY_CHANGED(unit) if unit == "player" then worn(1) end end -- an enchant on a worn piece is no swap
 local function reals() if G.Gear then G.Safe("reals", G.Gear.SaveReals) end end
 function on.PLAYER_ENTERING_WORLD() API.ForgetWorldCache() worn(5) C_Timer.After(5, reals) G.Fire("REFRESH", "entered world") end
 function on.NAME_PLATE_UNIT_ADDED(unit) G.Tags.Added(unit) G.Stats.Saw(unit) end
@@ -53,7 +54,7 @@ function on.UNIT_DIED(guid) G.Stats.Died(guid) end
 function on.CHAT_MSG_ADDON(prefix, text, channel) G.Update.Heard(prefix, text, channel) end
 function on.GROUP_JOINED() C_Timer.After(5, G.Update.Group) end
 function on.NAME_PLATE_UNIT_REMOVED(unit) G.Tags.Removed(unit) end
-function on.PLAYER_LOGOUT() G.LevelTimes.Count() G.Safe("object arrow", G.Tags.Fight) end
+function on.PLAYER_LOGOUT() G.LevelTimes.Count() if G.AIFacts then G.Safe("worn gear", G.AIFacts.Worn) end G.Safe("object arrow", G.Tags.Fight) end
 function on.TIME_PLAYED_MSG(total, onLevel) G.LevelTimes.Played(total, onLevel) G.Panels.Redraw() end
 function on.PLAYER_LEVEL_UP(level)
     G.Safe("level times", G.LevelTimes.LevelUp, level)
