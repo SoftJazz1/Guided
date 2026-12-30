@@ -248,6 +248,13 @@ local function purse()
     return count(REAL) + (type(n) == "number" and not (issecretvalue and issecretvalue(n)) and n or 0)
 end
 Gear.Reals = purse
+-- Saved with the character, like the worn gear. No answer from the game leaves the last number alone.
+function Gear.SaveReals()
+    local info = API.Call("C_CurrencyInfo.GetCurrencyInfo", REAL_CURRENCY)
+    local n = type(info) == "table" and info.quantity
+    if not G.char or type(n) ~= "number" or (issecretvalue and issecretvalue(n)) then return end
+    G.char.reals = { count = purse(), at = time() }
+end
 function Gear.Has(id) return store().mine[id] == true or count(id) > 0 end
 function Gear.Marked(id) return store().mine[id] == true end
 function Gear.Mark(id) local saved = store() saved.mine[id] = not saved.mine[id] or nil changed() end

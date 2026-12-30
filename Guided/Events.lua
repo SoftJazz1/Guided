@@ -43,7 +43,8 @@ local function worn(wait)
     C_Timer.After(wait, function() reading = nil G.Safe("worn gear", G.AIFacts.Worn) end)
 end
 function on.PLAYER_EQUIPMENT_CHANGED() worn(1) end
-function on.PLAYER_ENTERING_WORLD() API.ForgetWorldCache() worn(5) G.Fire("REFRESH", "entered world") end
+local function reals() if G.Gear then G.Safe("reals", G.Gear.SaveReals) end end
+function on.PLAYER_ENTERING_WORLD() API.ForgetWorldCache() worn(5) C_Timer.After(5, reals) G.Fire("REFRESH", "entered world") end
 function on.NAME_PLATE_UNIT_ADDED(unit) G.Tags.Added(unit) G.Stats.Saw(unit) end
 function on.PLAYER_TARGET_CHANGED() G.Stats.Saw("target") end
 function on.UPDATE_MOUSEOVER_UNIT() G.Stats.Saw("mouseover") end
@@ -63,7 +64,7 @@ end
 -- Looting something that starts a quest is worth mentioning.
 function on.BAG_UPDATE_COOLDOWN() G.Targets.Waits() end
 function on.BAG_UPDATE_DELAYED() G.Safe("shopping", G.Panels.ShoppingChanged) if G.Gear then G.Safe("gear", G.Gear.Bags) end G.Safe("quest items", G.Targets.Draw) if Data.CheckBags() then G.Fire("REFRESH", "bags changed") end end
-function on.CURRENCY_DISPLAY_UPDATE() if G.Gear then G.Safe("gear", G.Gear.Bags) end end
+function on.CURRENCY_DISPLAY_UPDATE() reals() if G.Gear then G.Safe("gear", G.Gear.Bags) end end
 function on.QUEST_ACCEPTED()
     G.Fire("REFRESH", "quest accepted")
     C_Timer.After(0.7, function() if G.Safe("bags", Data.CheckBags) then G.Fire("REFRESH", "bags changed") end end)

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.11 (beta)
+
+### Added
+- **Your Tarnished Undermine Reals are saved** with your character's Guided settings on your PC, with the time they were counted, so the number is there after a `/reload`.
+
+### Known limits
+- Tested outside the game only so far.
+
 ## 1.8.10 (beta)
 
 ### Fixed
