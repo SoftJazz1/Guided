@@ -100,6 +100,7 @@ function make.tidy(step, detail)
     if detail == "experienced" then return text end
     return text .. " Open your quest log (" .. key("TOGGLEQUESTLOG", "from the menu bar") .. "), click one you don't want, then choose Abandon. You lose its progress, but you can usually pick it up again later."
 end
+function make.idle() return "Pick a quest or start a journey, and I'll guide you." end
 function make.dead(step, detail)
     if not step.ghost then return "Choose Release Spirit. You'll appear at a graveyard as a ghost, and nothing can hurt you there." end
     if detail == "experienced" then return "Return to your body." end

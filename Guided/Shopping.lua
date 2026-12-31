@@ -165,7 +165,7 @@ end
 function Shop.Opened()
     Shop.open = true
     counted = nil
-    if not G.settings.shopping then return end
+    if not G.settings.shopping or Engine.Idle() then return end
     -- The game may still be loading the items; then the list opens a moment later.
     local function try(left)
         if not Shop.open then return end

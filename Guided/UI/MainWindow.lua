@@ -223,6 +223,16 @@ function views.step(flow)
         flow:Close()
         return
     end
+    if step.type == "idle" and not reviewing then
+        flow:Open({ fill = "raised", stripe = "accent", pad = 14 })
+        flow:Text({ text = step.title, size = Style.size.objective, weight = "bold" })
+        flow:Gap(7)
+        flow:Text({ text = Text.For(step), color = "soft" })
+        flow:Gap(12)
+        flow:Buttons({ { text = "Pick Quest", icon = "list", kind = "primary", action = go("pick") }, { text = "Journeys", icon = "star", action = function() G.Panels.Journeys() end } })
+        flow:Close()
+        return
+    end
     if Main.welcome and not reviewing and step.quest then
         flow:Open({ fill = "accent", fillAlpha = 0.09, edge = "accent", edgeAlpha = 0.35, pad = 12, padY = 10 })
         flow:Icon("close", 12, "muted", flow.box.width - 12, 1)
@@ -300,7 +310,7 @@ function views.step(flow)
         flow:Open({ pad = 12, padY = 10 })
         flow:Text({ text = "You're staying with one quest.", size = Style.size.small, color = "soft" })
         flow:Gap(9)
-        flow:Buttons({ { text = "Back to the route", icon = "logo", action = Engine.Unfollow } })
+        flow:Buttons({ { text = Engine.Rests() and "Stop following it" or "Back to the route", icon = "logo", action = Engine.Unfollow } })
         flow:Close()
     end
     local passing = not reviewing and G.Safe("on the way", G.Way.Passing, step) or {}
@@ -463,7 +473,7 @@ function views.pick(flow)
     flow:Text({ text = "Pick a quest", size = Style.size.objective, weight = "bold" })
     flow:Gap(12)
     if G.char.following then
-        flow:Buttons({ { text = "Let Guided choose again", icon = "logo", action = function() Main.view = "step" Engine.Unfollow() end } })
+        flow:Buttons({ { text = Engine.Rests() and "Stop following my quest" or "Let Guided choose again", icon = "logo", action = function() Main.view = "step" Engine.Unfollow() end } })
         flow:Gap(14)
     end
     local function list(title, quests, empty)
@@ -573,7 +583,7 @@ local function build()
     W.Skin(frame.badge, "small")
     frame.level = W.Label(frame.badge, Style.size.label, "semibold", "accent")
     frame.level:SetPoint("CENTER")
-    frame.min = W.IconButton(head, "minus", "Make it small", function() Main.SetCompact(true) end)
+    frame.min = W.IconButton(head, "minus", "Make it small", function() if Engine.Idle() then Main.Hide() else Main.SetCompact(true) end end)
     frame.min:SetPoint("RIGHT", -10, 0)
     frame.gear = W.IconButton(head, "gear", "Settings", function() G.Panels.Settings() end)
     frame.gear:SetPoint("RIGHT", -38, 0)
@@ -729,7 +739,9 @@ function Main.Draw()
 
     local foot, bottom = frame.footFlow, 14
     foot:Start(inner)
-    if view == "step" then
+    if view == "step" and Engine.step.type == "idle" and not Engine.reviewing then
+        foot:Gap(0)
+    elseif view == "step" then
         local reviewing = Engine.reviewing
         local quest = Engine.step and (Engine.step.quest or Engine.step.type == "flight" or Engine.step.type == "home" or Engine.step.type == "spot" or Engine.step.wing or Engine.step.type == "gear" and Engine.step.later)
         foot:Buttons({
@@ -744,7 +756,8 @@ function Main.Draw()
             if text then foot:Gap(7) foot:Text({ text = text, size = Style.size.small, color = tone, align = "CENTER", tip = about }) end
         end
     elseif view == "lost" or view == "choices" or view == "pick" then
-        foot:Buttons({ { text = "Back to my step", icon = "chevron_left", kind = view == "lost" and "help" or "normal", action = go("step") } })
+        local idle = Engine.Idle()
+        foot:Buttons({ { text = idle and "Close" or "Back to my step", icon = idle and "close" or "chevron_left", kind = view == "lost" and "help" or "normal", action = idle and Main.Hide or go("step") } })
     end
     local footHeight = foot:Finish()
     frame.foot:SetSize(inner, math.max(1, footHeight))
@@ -755,10 +768,17 @@ end
 
 -------------------------------------------------------------------------------- show and hide
 
+-- peek: opened by the player while Guided rests. It closes again without a trace.
 function Main.UpdateVisibility()
     if not frame then return end
+    local idle = Engine.Idle()
+    if idle ~= Main.idle then
+        if idle then Main.peek, Main.view = false, "step" elseif Main.idle then G.char.hidden = false end
+        Main.idle = idle
+    end
     local fighting = G.settings.hideInCombat and Main.inCombat
-    local visible = not G.char.hidden and not fighting
+    local visible = not fighting and (idle and Main.peek or not idle and not G.char.hidden)
+    G.Safe("map icon", G.MapIcon.Draw)
     frame:SetShown(visible and not G.char.compactMode)
     G.Compact.SetShown(visible and G.char.compactMode)
     Nav.SetActive(visible)
@@ -768,11 +788,13 @@ function Main.UpdateVisibility()
     G.Targets.Draw()
     G.Safe("tags", G.Tags.Draw)
 end
-function Main.Show() G.char.hidden = false Main.UpdateVisibility() end
-function Main.Hide() G.char.hidden = true Main.UpdateVisibility() end
-function Main.Toggle() if G.char.hidden then Main.Show() else Main.Hide() end end
+function Main.Show() if Engine.Idle() then return Main.Open("step") end G.char.hidden = false Main.UpdateVisibility() end
+function Main.Hide() if Engine.Idle() then Main.peek = false else G.char.hidden = true end Main.UpdateVisibility() end
+function Main.Toggle()
+    if Engine.Idle() and not Main.peek or not Engine.Idle() and G.char.hidden then Main.Show() else Main.Hide() end
+end
 function Main.SetCompact(on) G.char.compactMode = on Main.UpdateVisibility() end
-function Main.Open(view) G.char.hidden, G.char.compactMode, Main.view = false, false, view Main.UpdateVisibility() end
+function Main.Open(view) G.char.hidden, G.char.compactMode, Main.view = false, false, view Main.idle, Main.peek = Engine.Idle(), true Main.UpdateVisibility() end
 
 function Main.Create()
     if not frame then build() end
@@ -799,6 +821,8 @@ G.On("STEP", function()
         if Main.view ~= "setup" and Main.view ~= "reset" and Main.view ~= "pick" then Main.view = "step" end
         if G.settings.autoPin and Engine.step.place.x and Engine.step.quest then API.SetPin(Engine.step.place.map, Engine.step.place.x, Engine.step.place.y, Engine.step.title) end
     end
+    if Engine.Idle() ~= Main.idle then Main.UpdateVisibility() end
+    G.Safe("map icon", G.MapIcon.Draw)
     Main.Draw()
     G.Compact.Draw()
     G.Arrow.Draw()

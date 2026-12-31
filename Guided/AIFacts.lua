@@ -151,7 +151,7 @@ function Facts.Now(room, question)
         local way = Facts.Way(step)
         add(2, way and "The way there: " .. way)
         local info = Engine.RouteInfo()
-        if info.total > 0 then out[#out + 1] = ("Guided's route: %s, %d of %d done"):format(info.name, info.done, info.total) end
+        if info.total > 0 and step.type ~= "idle" then out[#out + 1] = ("Guided's route: %s, %d of %d done"):format(info.name, info.done, info.total) end
     end
     local zones = {}
     for _, route in ipairs(Data.status == "ready" and G.Selector.Routes() or {}) do

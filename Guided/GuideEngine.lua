@@ -558,7 +558,7 @@ local titles = {
         return lead and t.name and lead .. t.name or s.questName
     end,
 }
-local labels = { gear = "Your gear list", spot = "Place you asked for", home = "Hearthstone", accept = "New quest", turnin = "Hand in quest", objective = "Quest goal", flight = "Flight point", level = "Level up", tidy = "Quest log full", dead = "Get back on your feet", dungeon = "Dungeon", finished = "Zone finished", data = "One more thing to install", loading = "Getting ready" }
+local labels = { gear = "Your gear list", spot = "Place you asked for", home = "Hearthstone", accept = "New quest", turnin = "Hand in quest", objective = "Quest goal", idle = "Resting", flight = "Flight point", level = "Level up", tidy = "Quest log full", dead = "Get back on your feet", dungeon = "Dungeon", finished = "Zone finished", data = "One more thing to install", loading = "Getting ready" }
 
 local KILLED = { kill = true, loot = true, gather = true }
 local function dress(step)
@@ -686,7 +686,24 @@ local function tooSoon(action)
     return false
 end
 
+-- At level 60 nobody needs a next step. Until the player picks a quest, journey, dungeon trip or route, Guided rests.
+function Engine.Rests() return State.level >= 60 and G.settings.rest end
+function Engine.Idle()
+    local char = G.char
+    if not (char and char.setup and Engine.Rests()) or char.paused then return false end
+    return not (char.following or char.spot or char.hunt or char.dungeon or char.guiding or char.journey or Engine.forced or Engine.backTo or G.Gear and G.Gear.On()) and true or false
+end
+local function resting() return { type = "idle", key = "idle", title = "Nothing picked", place = {} } end
+function Engine.StopGuiding()
+    local char = G.char
+    char.following, char.spot, char.hunt, char.dungeon, char.guiding, char.journey = nil, nil, nil, nil, nil, nil
+    if char.gear then char.gear.on = false end
+    Engine.reviewing = nil
+    Engine.Rethink("done for now")
+end
+
 local function choose()
+    if Engine.Idle() then return resting() end
     if State.dead then return deadStep() end
     if Data.status == "loading" then return { type = "loading", title = "Getting to know your character" } end
     -- A place the player asked GuidedAI about, until they say they are done.
@@ -721,6 +738,7 @@ local function choose()
     if hunt and not State.inDungeon then
         return { type = "level", key = "hunt", hunting = true, title = "Reach level " .. hunt.goal, goal = hunt.goal, place = Data.HuntingSpot() }
     end
+    if Engine.Idle() then return resting() end -- what was picked is finished
     local top
     for _, action in ipairs(Engine.options) do if enough(action) and not tooSoon(action) then top = action break end end
     local stay = top and not top.errand and betterToStay(top)
@@ -874,7 +892,7 @@ end
 -- unless they picked automatic switching.
 local function suggest()
     Engine.suggestion = nil
-    if Engine.step.type == "spot" or Engine.step.hunting or Engine.step.trip or Engine.step.journey or Data.status ~= "ready" or State.dead or State.inDungeon or G.settings.switching == "manual" or G.char.following then return end
+    if Engine.step.type == "idle" or Engine.step.type == "spot" or Engine.step.hunting or Engine.step.trip or Engine.step.journey or Data.status ~= "ready" or State.dead or State.inDungeon or G.settings.switching == "manual" or G.char.following then return end
     local kind = Engine.step.type
     local far = kind == "accept" and not Engine.step.position and Engine.step.place.map ~= (G.char.route or State.map) and not Engine.forced
     -- Between chapters of a written route, the next one is offered straight away.
@@ -1087,7 +1105,7 @@ end
 -- part of the journey or dungeon trip under way, or on the written route being followed.
 function Engine.Suggests(id)
     local step, key = Engine.step, "accept:" .. tostring(id)
-    if not (id and step) or Data.status ~= "ready" then return false end
+    if not (id and step) or Data.status ~= "ready" or Engine.Idle() then return false end
     if step.key == key or G.char.following == id then return true end
     if G.char.skipped[key] or G.char.unavailable[id] or G.Tasks[id] and G.Tasks[id].rush then return false end
     if G.Dungeons.Wants(id) or G.Journeys.Wants(id) then return true end
@@ -1163,7 +1181,7 @@ function Engine.SetRoute(map, quiet)
         G.char.picked = turn and turn.map ~= map and map or nil
     end
     G.char.route, Engine.suggestion = map, nil
-    if not quiet then G.char.following, G.char.hunt, G.char.journey = nil, nil, nil end
+    if not quiet then G.char.following, G.char.hunt, G.char.journey, G.char.guiding = nil, nil, nil, true end
     if not quiet then Engine.Rethink("route changed") else Engine.rethink = true Engine.Queue("route changed") end
 end
 function Engine.PreviousRoute()

@@ -349,6 +349,7 @@ local function face(parent, size)
     t:SetTexture(Style.media .. "engineer.tga", nil, nil, "TRILINEAR")
     return t
 end
+Chat.Face = face
 -- With the word "AI" next to him, or just the gnome where there is little room.
 function Chat.Button(parent, word)
     local b = W.IconButton(parent, nil, "GuidedAI", Chat.Toggle)

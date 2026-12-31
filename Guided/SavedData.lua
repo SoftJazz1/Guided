@@ -6,9 +6,9 @@ local accountDefaults = {
     settings = {
         detail = "beginner", switching = "ask", scale = 1, text = 1, opacity = 0.97,
         locked = false, hideInCombat = false, hideTracker = false, contrast = false, sounds = false,
-        milestones = true, checklist = true, shopping = true, layerSwap = true, layerHost = false, autoPin = false, mapPins = true, mapDots = true, miniDots = true, onTheWay = true, autoAccept = false, autoTurnIn = false, arrow = true, arrowSize = 72, targets = true, targetPing = false, outline = false, sparkles = true, objectArrow = true, questItems = true, tags = false, dropRate = true, respawnTimer = true, updates = true, journeyNews = true, ai = true, width = 340, maxHeight = 640,
+        milestones = true, checklist = true, shopping = true, layerSwap = true, layerHost = false, autoPin = false, mapPins = true, mapDots = true, miniDots = true, onTheWay = true, autoAccept = false, autoTurnIn = false, rest = true, arrow = true, arrowSize = 72, targets = true, targetPing = false, outline = false, sparkles = true, objectArrow = true, questItems = true, tags = false, dropRate = true, respawnTimer = true, updates = true, journeyNews = true, ai = true, width = 340, maxHeight = 640,
     },
-    window = {}, compact = {}, arrow = {}, targets = {}, drops = {}, respawn = {},
+    window = {}, compact = {}, arrow = {}, targets = {}, mapIcon = {}, drops = {}, respawn = {},
 }
 local characterDefaults = {
     setup = false, route = nil, lastRoute = nil, compactMode = false, hidden = false, paused = false,
@@ -71,7 +71,7 @@ function G.ResetCharacter()
 end
 
 function G.ResetWindow()
-    G.db.window, G.db.compact, G.db.arrow, G.db.targets = {}, {}, {}, {}
+    G.db.window, G.db.compact, G.db.arrow, G.db.targets, G.db.mapIcon = {}, {}, {}, {}, {}
     for key, value in pairs(accountDefaults.settings) do
         if key == "scale" or key == "text" or key == "width" or key == "maxHeight" or key == "arrowSize" or key == "opacity" then
             G.settings[key] = value

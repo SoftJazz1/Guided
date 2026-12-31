@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.9.0 (beta)
+
+### Added
+- **Guided rests at level 60.** With no quest, journey, dungeon trip or route picked, it stops suggesting quests and waits as a small icon on the minimap.
+  - **Left-click:** GuidedAI. In the version without AI it opens Guided.
+  - **Right-click:** pick a quest, journeys, settings. While Guided is leading you, there's also Stop guiding.
+  - Pick something and Guided comes back. When it's finished, it rests again. Drag the icon to move it.
+- To keep Guided suggesting quests at 60, turn off **Rest at level 60** in the settings, under On-Screen Help.
+
+### Known limits
+- Tested outside the game only so far.
+
 ## 1.8.13 (beta)
 
 ### Fixed

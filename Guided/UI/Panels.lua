@@ -152,7 +152,7 @@ function Panels.Routes()
         flow:Gap(12)
         if f.trips and Data.status == "ready" then return dungeonCards(flow, f) end
         if f.journeys and Data.status == "ready" then return journeyCards(flow, f) end
-        flow:Buttons({ { text = "Find My Place", icon = "logo", kind = "primary", action = function() G.char.route = nil Engine.FindMyPlace() f:Hide() end },
+        flow:Buttons({ { text = "Find My Place", icon = "logo", kind = "primary", action = function() G.char.route, G.char.guiding = nil, true Engine.FindMyPlace() f:Hide() end },
             { text = "Stay Here", action = function() f:Hide() end },
             { text = "Previous Route", off = #G.char.routeHistory == 0, action = function() Engine.PreviousRoute() Panels.Routes() end } })
         flow:Gap(14)
@@ -187,6 +187,13 @@ function Panels.Routes()
         end
         flow:Buttons({ { text = f.all and "Show fewer" or "Show every zone", kind = "quiet", action = function() f.all = not f.all f.first = true Panels.Routes() end } })
     end)
+end
+
+-- The same window, open at the journeys.
+function Panels.Journeys()
+    local f = window("Routes", "Choose a route", 460)
+    f.trips, f.journeys = false, true
+    Panels.Routes()
 end
 
 -------------------------------------------------------------------------------------- gear list
@@ -485,6 +492,7 @@ function pages.Windows(flow)
         { "Hide default quest tracker", "WoW's list on the right, and its quest buttons on the map. Usable quest items are still in your bags.", s, "hideTracker", function() API.UpdateGameTracker() G.MapPins.Draw() end },
         { "Lock windows", "Guided's windows and arrow can't be moved. Clicks go through the arrow.", s, "locked" },
         { "Hide during combat", "Hides the guide window while you fight.", s, "hideInCombat" },
+        { "Rest at level 60", "With no quest or journey picked, Guided waits as an icon on the minimap.", s, "rest", function() Engine.Rethink("rest") G.Main.UpdateVisibility() end },
     })
 end
 -- How long each level took, newest first.
