@@ -2,7 +2,7 @@
 ## Title: |cff69a7ffGuided|r
 ## Notes: Friendly, step-by-step leveling help. It always tells you what to do next and how to get there.
 ## Author: Guided
-## Version: 1.8.12
+## Version: 1.8.13
 ## Category: Quests
 ## IconTexture: Interface\AddOns\Guided\Media\logo.tga
 ## OptionalDeps: QuestieDB, Questie, TomTom

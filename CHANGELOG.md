@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.8.13 (beta)
+
+### Fixed
+- **No more "come back a level later" at level 60.** After several deaths on the same step, the tip now says to bring a friend or do something else.
+- **Quests set aside after two deaths come back at level 60.** They used to wait for level 61. Now Guided suggests them again after five other steps.
+
+### Known limits
+- Tested outside the game only so far.
+
 ## 1.8.12 (beta)
 
 ### Fixed

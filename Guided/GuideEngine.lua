@@ -30,14 +30,17 @@ local function tooHard(level, group, strict)
 end
 
 -- Two deaths on a quest above the player's level: some classes can't do it alone yet, so it waits for the next level.
+-- At level 60 there is none, so there it waits for a few other steps.
 -- Only the player knows what they can handle, so picking it by hand always brings it back.
+local TOP, ASK_AGAIN = 60, 5
+local function rested(hard) return State.level >= TOP and (not hard.steps or (G.char.steps or 0) - hard.steps >= ASK_AGAIN) end
 function Engine.Held(id)
     local hard = G.char.hard[id]
-    return hard ~= nil and hard.level == State.level and hard.deaths >= 2 and G.char.following ~= id
+    return hard ~= nil and not rested(hard) and hard.level == State.level and hard.deaths >= 2 and G.char.following ~= id
 end
 -- Somebody was asked and didn't offer a quest, although nothing Guided knows of stands in the way. The game has reasons it
 -- doesn't tell, such as reputation. The quest waits for a new level, a hand-in beside them, or a few hand-ins elsewhere.
-local ASK_AGAIN, BESIDE = 5, 150
+local BESIDE = 150
 function Engine.NotYet(id)
     local one = G.char.notYet[id]
     local rank = one and one.rank and Data.Standing(one.faction)
@@ -81,11 +84,11 @@ function Engine.Died(step)
     local yards = State.DistanceTo(step.place)
     if step.place.map ~= State.map or not yards or yards > 300 then return end
     local hard = G.char.hard[step.quest]
-    if not hard or hard.level ~= State.level then hard = { level = State.level, deaths = 0 } G.char.hard[step.quest] = hard end
-    hard.deaths = hard.deaths + 1
+    if not hard or hard.level ~= State.level or hard.deaths >= 2 and rested(hard) then hard = { level = State.level, deaths = 0 } G.char.hard[step.quest] = hard end
+    hard.deaths, hard.steps = hard.deaths + 1, G.char.steps or 0
     if hard.deaths == 2 and G.char.following ~= step.quest then
         if Engine.forced == step.key then Engine.forced = nil end
-        G.Print(("Two deaths on “%s”. It waits until level %d. Pick Quest brings it back."):format(step.questName, State.level + 1))
+        G.Print(("Two deaths on “%s”. %s Pick Quest brings it back."):format(step.questName, State.level >= TOP and "I'll suggest it again later." or ("It waits until level %d."):format(State.level + 1)))
         Engine.rethink = true
     end
 end
@@ -577,7 +580,8 @@ local function dress(step)
     end
     if step.place.dungeon and step.type ~= "turnin" and step.type ~= "dungeon" and step.type ~= "gear" then table.insert(step.warnings, ("This takes place in a dungeon: %s."):format(step.place.dungeon)) end
     if (G.char.deaths[step.key] or 0) >= 3 then
-        table.insert(step.warnings, "This spot has been rough. It's fine to come back a level later: choose “Do something else”.")
+        table.insert(step.warnings, State.level >= TOP and "This spot has been rough. Bring a friend, or choose “Do something else”."
+            or "This spot has been rough. It's fine to come back a level later: choose “Do something else”.")
     end
     step.finds = Data.Finds(step.target)
     -- Other things to do close to the same place.
