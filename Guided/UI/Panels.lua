@@ -160,7 +160,12 @@ function Panels.Routes()
             flow:Text({ text = Data.status == "loading" and "Still reading the quest list. This takes a few seconds." or "Routes need the free QuestieDB addon.", color = "warning" })
             return
         end
-        local mine, shown = G.char.route or State.map, 0
+        local partner = G.Duo.Leads()
+        if partner then
+            flow:Text({ text = ("Guided picks the zone with the most for you and %s. Choosing one here is for you both."):format(partner.name), size = Style.size.small, color = "accent" })
+            flow:Gap(12)
+        end
+        local mine, shown = partner and G.Duo.zone or G.char.route or State.map, 0
         for _, route in ipairs(Selector.Routes()) do
             local isMine = route.map == mine
             if shown >= (f.all and 60 or 5) then break end
@@ -416,6 +421,8 @@ local function heading(flow, words) flow:Text({ text = words, weight = "semibold
 
 function pages.Guide(flow)
     local s = G.settings
+    heading(flow, "Playing with someone")
+    switches(flow, { { "Play together", "One plan for two. Turn it on for both of you, then group up. Shares your level, class and quests with your group.", s, "together", G.Duo.Switched } })
     choice(flow, "Guide detail", s, "detail", { { "Beginner", "beginner", "Explains each step, including the basics." }, { "Standard", "normal", "Clear directions with fewer explanations." },
         { "Experienced", "experienced", "Only the essential instructions. Also turns Step explanations off." } }, function() G.SetDetail(s.detail) end)
     choice(flow, "Zone changes", s, "switching", { { "Ask first", "ask", "The written route goes on by itself. Other zones are only suggested." }, { "Automatic", "auto", "Moves on to the recommended route by itself." },

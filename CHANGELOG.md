@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.10.0 (beta)
+
+### Added
+- **Play together.** Two players, one plan. Turn it on for both of you in the settings, under Guidance, then group up. If only one has it on, the other gets asked.
+  - **Same next step for both**, with each other's quest counts on it.
+  - **Goes where it suits the lower level.** An easier zone wins as long as the higher level hasn't finished it.
+  - **Waits and helps:** if one of you still needs kills or hasn't handed in yet, both stay until it's done.
+  - **Catches up:** if one of you is behind in a quest chain, those steps come first when they're worth the trip.
+  - **Sharing:** tells you when a quest can be shared. You press the button.
+  - **Elite quests** that aren't above either of you are included.
+  - Skips, picked quests and picked zones count for both. The group leader's Guided decides the rest.
+  - Leave the group and you're each back on your own route, where you left it.
+- It shares your level, class, zone and quests with your group, in hidden messages. Off by default.
+- **Restart the game after this update**, both of you. It adds a file the game only finds when it starts.
+
+### Known limits
+- Tested with two simulated players only, not in the game yet.
+- For two players. With a third one who has it on, it pauses.
+- It plans step by step from what you both have open. The written routes are for one player and wait while you play together.
+- Not at level 60, and not inside dungeons.
+
 ## 1.9.0 (beta)
 
 ### Added

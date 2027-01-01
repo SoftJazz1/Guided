@@ -438,6 +438,8 @@ local function asked(who, sender, map, layer)
         guests[who] = nil
     end)
 end
+-- In a group only for a moment, to change layers.
+function Layers.Swapping() return now ~= nil or next(guests) ~= nil end
 function Layers.Guests() if not grouped() then for who, at in pairs(guests) do if GetTime() - at > 20 then guests[who] = nil end end end end
 
 function on.CHAT_MSG_ADDON(prefix, text, _, sender)

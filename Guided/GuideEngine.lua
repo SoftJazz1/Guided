@@ -58,7 +58,7 @@ end
 function Engine.Waiting(who, offered)
     local out = {}
     for _, action in ipairs(Engine.options) do
-        if action.type == "accept" and action.place and action.place.kind == "npc" and action.place.id == who and not offered[action.quest] then out[#out + 1] = action end
+        if action.type == "accept" and action.duo ~= "theirs" and action.place and action.place.kind == "npc" and action.place.id == who and not offered[action.quest] then out[#out + 1] = action end
     end
     return out
 end
@@ -389,7 +389,8 @@ local function finishHereFirst(list, route)
             end
         end
     end
-    for _, action in ipairs(list) do if worthHere(action) then busy = true break end end
+    for _, action in ipairs(list) do -- For two players only what both need keeps them in a zone that isn't the one picked for them.
+        if worthHere(action) and (not action.duo or action.duo == "both" or route == State.map) then busy = true break end end
     Engine.dry = not busy
     for _, action in ipairs(list) do
         local map = action.place and action.place.map
@@ -452,8 +453,25 @@ local function mine(action)
     return (Selector.TripMinutes(place.map) or 99) <= 4
 end
 
+local function rank(list)
+    table.sort(list, function(a, b)
+        if a.later ~= b.later then return b.later end
+        if a.score ~= b.score then return a.score > b.score end
+        return a.key < b.key
+    end)
+end
+
 -- Everything worth doing now, best first.
 function Engine.Gather(includeSkipped)
+    local shared = not includeSkipped and not Engine.Idle() and G.Duo.Gather()
+    if shared then
+        Engine.goal, Engine.logFull = nil, Tracker.count >= Tracker.Limit()
+        finishHereFirst(shared, G.Duo.zone)
+        loopFirst(shared)
+        rank(shared)
+        for _, action in ipairs(shared) do if enough(action) then return shared end end
+        G.Duo.empty = true
+    end
     local list, route = {}, G.char.route
     local guide = Engine.GuideFor(route or State.map)
     -- The starter guides only fit where the player stands. Chapters may include errands elsewhere.
@@ -536,11 +554,7 @@ function Engine.Gather(includeSkipped)
     settle(list, guide)
     finishHereFirst(list, route)
     loopFirst(list)
-    table.sort(list, function(a, b)
-        if a.later ~= b.later then return b.later end
-        if a.score ~= b.score then return a.score > b.score end
-        return a.key < b.key
-    end)
+    rank(list)
     return list
 end
 
@@ -564,6 +578,7 @@ local KILLED = { kill = true, loot = true, gather = true }
 local function dress(step)
     step.key = step.key or step.type
     step.title = step.title or titles[step.type](step)
+    if step.duo then step.title = G.Duo.Title(step, step.title) end
     step.label = labels[step.type]
     step.place = step.place or {}
     -- Warnings only state what is actually known.
@@ -589,7 +604,7 @@ local function dress(step)
     if step.place.x then
         local c, n, w = API.World(step.place.map, step.place.x, step.place.y)
         for _, other in ipairs(Engine.options) do
-            if #step.nearby < 2 and other.key ~= step.key and not (other.type == "accept" and G.Tasks[other.quest] and G.Tasks[other.quest].rush) and other.place.x and n and enough(other) and not other.group then
+            if #step.nearby < 2 and other.key ~= step.key and other.duo ~= "theirs" and not (other.type == "accept" and G.Tasks[other.quest] and G.Tasks[other.quest].rush) and other.place.x and n and enough(other) and not other.group then
                 local c2, n2, w2 = API.World(other.place.map, other.place.x, other.place.y)
                 if c2 == c and n2 and (n - n2) ^ 2 + (w - w2) ^ 2 < 120 ^ 2 then
                     step.nearby[#step.nearby + 1] = { title = other.type == "accept" and ("Pick up “%s”"):format(other.questName) or other.type == "turnin" and ("Hand in “%s”"):format(other.questName) or titles[other.type](other), type = other.type, key = other.key, quest = other.quest,
@@ -660,7 +675,7 @@ local function begun(action)
     for _, objective in ipairs(Tracker.log[action.quest] and Tracker.log[action.quest].objectives or {}) do
         if objective.finished or (objective.numFulfilled or 0) > 0 then return true end
     end
-    return false
+    return action.duo ~= nil and (action.fraction or 0) > 0
 end
 
 -- Quests against the clock. One being carried comes before everything else. The game tells about its own timers; the ones it
@@ -739,6 +754,9 @@ local function choose()
         return { type = "level", key = "hunt", hunting = true, title = "Reach level " .. hunt.goal, goal = hunt.goal, place = Data.HuntingSpot() }
     end
     if Engine.Idle() then return resting() end -- what was picked is finished
+    -- Two players with one plan: what comes next is decided for both.
+    local shared = G.Duo.Leads() and G.Duo.Choose(Engine.options, enough, begun)
+    if shared then return shared end
     local top
     for _, action in ipairs(Engine.options) do if enough(action) and not tooSoon(action) then top = action break end end
     local stay = top and not top.errand and betterToStay(top)
@@ -838,6 +856,12 @@ function Engine.RouteInfo()
         local journey = G.Journeys.Running()
         if journey then return { map = State.map, zone = State.zone, name = journey.name, journey = true, done = (G.Journeys.Status(journey)), total = journey.total } end
     end
+    local partner = G.Duo.Leads()
+    if partner then
+        local map = G.Duo.zone or State.map
+        local done, total = G.Duo.Progress(map)
+        return { map = map, zone = API.MapName(map) or State.zone, name = "Together with " .. partner.name, done = done, total = total }
+    end
     local map = G.char.route or (Engine.step and Engine.step.guide and Engine.step.guide.map) or State.map
     -- Working in another zone than the chosen one: count the zone the player is really in.
     local step, chosen = Engine.step, nil
@@ -892,6 +916,7 @@ end
 -- unless they picked automatic switching.
 local function suggest()
     Engine.suggestion = nil
+    if G.Duo.Leads() then return end -- the zone is picked for two
     if Engine.step.type == "idle" or Engine.step.type == "spot" or Engine.step.hunting or Engine.step.trip or Engine.step.journey or Data.status ~= "ready" or State.dead or State.inDungeon or G.settings.switching == "manual" or G.char.following then return end
     local kind = Engine.step.type
     local far = kind == "accept" and not Engine.step.position and Engine.step.place.map ~= (G.char.route or State.map) and not Engine.forced
@@ -959,7 +984,7 @@ function Engine.Refresh(reason)
     if before and before.key ~= step.key and before.quest then
         local quest = Tracker.log[before.quest]
         local finished = Tracker.IsDone(before.quest) or (before.type == "accept" and quest) or (before.type == "objective" and quest and quest.ready)
-        if finished then
+        if finished and before.duo ~= "theirs" then
             if before.guide and before.guide.chapter and before.position and not before.late and before.key ~= Engine.forced and not G.char.following then
                 G.char.reached = G.char.reached or {}
                 G.char.reached[before.guide.id] = before.position
@@ -1034,7 +1059,7 @@ function Engine.Skip()
     if step and step.type == "spot" then return Engine.EndSpot() end
     if step and (step.wing or step.later and step.type == "gear") then return G.Gear.Later(step.wing or step.later) end
     if not (step and (step.quest or step.type == "flight" or step.type == "home")) then return end
-    G.char.skipped[step.key] = Engine.ComesBack(step) and time() or true
+    if step.duo and G.Duo.Leads() then G.Duo.Skip(step.key) else G.char.skipped[step.key] = Engine.ComesBack(step) and time() or true end
     if step.quest then
         if G.char.following == step.quest then G.char.following = nil end
         table.insert(Engine.history, step)
@@ -1084,6 +1109,7 @@ function Engine.Pick(key)
     Engine.reviewing, Engine.forced = nil, key
     G.char.skipped[key] = nil
     G.char.hard[tonumber(key:match("%d+")) or 0] = nil
+    if G.Duo.Leads() then Engine.forced = nil G.Duo.Want(tonumber(key:match("%d+"))) end
     Engine.Refresh("you picked it")
 end
 -- Stays with this quest until it is handed in, dropped or skipped.
@@ -1099,6 +1125,7 @@ function Engine.Follow(id, pickup)
     G.char.manual[id], G.char.hard[id] = nil, nil
     for _, kind in ipairs({ "accept", "objective", "turnin" }) do G.char.skipped[kind .. ":" .. id] = nil end
     Engine.reviewing, Engine.forced, Engine.backTo, G.char.following = nil, nil, nil, id
+    if G.Duo.Leads() then G.char.following, Engine.rethink = nil, true G.Duo.Want(id) end
     Engine.Refresh("you picked it")
 end
 -- Whether Guided wants the player to take this quest now: the current step, one listed next to it, one the player follows,
@@ -1111,6 +1138,7 @@ function Engine.Suggests(id)
     if G.Dungeons.Wants(id) or G.Journeys.Wants(id) then return true end
     for _, other in ipairs(step.nearby or {}) do if other.key == key then return true end end
     if step.journey or step.trip or G.char.following then return false end
+    if G.Duo.Leads() then return G.Duo.Wants(id) end
     local guide = step.guide or Engine.GuideFor(G.char.route or State.map)
     return guide ~= nil and guideIndex(guide)[key] ~= nil
 end
@@ -1120,7 +1148,7 @@ function Engine.Hunt()
     Engine.Rethink("staying to hunt")
 end
 function Engine.StopHunting() G.char.hunt = nil Engine.Rethink("done hunting") end
-function Engine.Unfollow() G.char.following, G.char.spot = nil, nil Engine.Rethink("back to Guided's choice") end
+function Engine.Unfollow() if G.Duo.wanted then G.Duo.Want(nil) end G.char.following, G.char.spot = nil, nil Engine.Rethink("back to Guided's choice") end
 
 -- Everything the player could pick: their whole quest log, then new quests that start in this zone.
 function Engine.Pickable()
@@ -1167,9 +1195,16 @@ function Engine.Offered(id)
 end
 function Engine.RestoreSkipped()
     G.char.skipped, G.char.unavailable, G.char.hard, G.char.notYet = {}, {}, {}, {}
+    G.Duo.Restore()
     Engine.Rethink("skipped steps restored")
 end
 function Engine.SetRoute(map, quiet)
+    -- Picked while playing together: it is for both, and the player's own route stays as it was.
+    if not quiet and G.Duo.Leads() then
+        G.char.following, G.char.hunt, G.char.journey, G.char.spot = nil, nil, nil, nil
+        G.Duo.PickZone(map)
+        return Engine.Rethink("route changed")
+    end
     if G.char.route ~= map then
         table.insert(G.char.routeHistory, G.char.route or 0)
         if #G.char.routeHistory > 10 then table.remove(G.char.routeHistory, 1) end

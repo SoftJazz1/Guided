@@ -6,6 +6,8 @@ G.State = State
 
 local classMask = { 1, 2, 4, 8, 16, nil, 64, 128, 256, nil, 1024 }
 
+function State.ClassMask(class) return classMask[class or 0] end
+
 function State.Update()
     State.level = API.Call("UnitLevel", "player") or State.level
     local className, class, classID = API.Call("UnitClass", "player")

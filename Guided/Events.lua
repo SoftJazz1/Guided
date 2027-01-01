@@ -30,6 +30,7 @@ function on.PLAYER_LOGIN()
     C_Timer.After(5, function() G.Safe("sparkles", G.Tags.KeepSparkle) G.Tags.Settle() end) -- the game may load its settings late
     G.Safe("version", G.Update.Start)
     G.Safe("layers", G.Layers.Start)
+    G.Safe("together", G.Duo.Start)
     if G.AIChat then G.Safe("GuidedAI", G.AILink.Start) G.Safe("GuidedAI", G.AIChat.Create) end -- not in the plain version
     G.Safe("settings page", G.Panels.RegisterWithGame)
     G.Start()
@@ -51,7 +52,10 @@ function on.PLAYER_TARGET_CHANGED() G.Stats.Saw("target") end
 function on.UPDATE_MOUSEOVER_UNIT() G.Stats.Saw("mouseover") end
 function on.PARTY_KILL(attacker, victim) G.Stats.Killed(attacker, victim) end
 function on.UNIT_DIED(guid) G.Stats.Died(guid) end
-function on.CHAT_MSG_ADDON(prefix, text, channel) G.Update.Heard(prefix, text, channel) end
+function on.CHAT_MSG_ADDON(prefix, text, channel, sender) G.Update.Heard(prefix, text, channel) G.Duo.Heard(prefix, text, channel, sender) end
+function on.GROUP_ROSTER_UPDATE() G.Duo.Roster() end
+function on.UNIT_CONNECTION() G.Duo.Roster() end
+function on.PARTY_LEADER_CHANGED() G.Fire("REFRESH", "new leader") end
 function on.GROUP_JOINED() C_Timer.After(5, G.Update.Group) end
 function on.NAME_PLATE_UNIT_REMOVED(unit) G.Tags.Removed(unit) end
 function on.PLAYER_LOGOUT() G.LevelTimes.Count() if G.AIFacts then G.Safe("worn gear", G.AIFacts.Worn) end G.Safe("object arrow", G.Tags.Fight) end

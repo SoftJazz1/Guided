@@ -370,6 +370,12 @@ function Data.Instruction(id)
     return lines and lines[1] and table.concat(lines, " ") or nil
 end
 
+-- Whether another player's race and class may do a quest.
+function Data.Allows(id, race, class)
+    if not (DB and DB.Quest.Exists(id)) then return false end
+    return G.HasMask(DB.Quest.requiredRaces(id), DB.Enum.raceMaskById[race or 0]) and G.HasMask(DB.Quest.requiredClasses(id), State.ClassMask(class))
+end
+
 function Data.Get(id)
     if Data.quests[id] then return Data.quests[id] end
     if not (DB and DB.Quest.Exists(id)) then return end

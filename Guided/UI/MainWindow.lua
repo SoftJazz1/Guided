@@ -43,7 +43,19 @@ end
 
 local function progressRows(flow, step)
     local quest = step.quest and Tracker.log[step.quest]
-    if step.type ~= "objective" or not quest then return end
+    if step.type ~= "objective" then return end
+    local mate = G.Duo.Counts(step)
+    -- Only the other player still has something to do here.
+    if not quest or step.duo == "theirs" then
+        for _, o in ipairs(mate) do
+            flow:Icon(o.done and "check" or "target", 13, o.done and "success" or "muted", 0, 2)
+            flow:Text({ text = o.need > 1 and ("%d/%d"):format(o.have, o.need) or o.done and "Done" or "", size = Style.size.small, weight = "semibold", color = o.done and "success" or "text", align = "RIGHT", float = true })
+            flow:Text({ text = step.partner .. ": " .. o.name, size = Style.size.small, color = o.done and "muted" or "soft", indent = 21, right = 52 })
+            if o.need > 1 then flow:Gap(5) flow:Bar(o.have / o.need, o.done and "success" or "accent", 3) end
+            flow:Gap(8)
+        end
+        return flow:Gap(2)
+    end
     for index, o in ipairs(quest.objectives) do
         local need, have = o.numRequired or 0, o.numFulfilled or 0
         local name = (o.text or ""):gsub("^%s*%d+/%d+%s*", ""):gsub("%s*:%s*%d+/%d+%s*$", "")
@@ -54,6 +66,11 @@ local function progressRows(flow, step)
         if need > 1 then
             flow:Gap(5)
             flow:Bar(have / need, o.finished and "success" or "accent", 3)
+        end
+        local other = mate[index]
+        if other then
+            flow:Gap(5)
+            flow:Text({ text = step.partner .. ": " .. (other.done and "done" or other.need > 1 and ("%d/%d"):format(other.have, other.need) or "not yet"), size = Style.size.small, color = other.done and "success" or "muted", indent = 21 })
         end
         local rate = not o.finished and G.Stats.DropText(step.quest, index, math.max(1, need - have))
         if rate then flow:Gap(5) flow:Text({ text = rate, size = Style.size.label, color = "muted", indent = 21 }) end
@@ -233,6 +250,25 @@ function views.step(flow)
         flow:Close()
         return
     end
+    local offer = not reviewing and G.Duo.Offer()
+    if offer then
+        flow:Open({ edge = "accent", edgeAlpha = 0.6, pad = 14 })
+        flow:Text({ text = ("Play together with %s?"):format(offer), size = Style.size.title, weight = "semibold" })
+        flow:Gap(5)
+        flow:Text({ text = "One plan for both of you. Shares your level, class and quests with your group.", size = Style.size.small, color = "soft" })
+        flow:Gap(11)
+        flow:Buttons({ { text = "Play together", kind = "primary", action = G.Duo.Accept }, { text = "Not now", action = G.Duo.Refuse } })
+        flow:Close() flow:Gap(10)
+    end
+    local duo = not reviewing and G.Duo.View()
+    if duo then
+        flow:Open({ pad = 12, padY = 9, edge = duo.on and "accent" or "border", edgeAlpha = duo.on and 0.4 or 1 })
+        flow:Icon("talk", 14, duo.on and "accent" or "muted", 0, 1)
+        if duo.count then flow:Text({ text = ("%d for both"):format(duo.count), size = Style.size.small, weight = "semibold", color = "accent", align = "RIGHT", float = true }) end
+        flow:Text({ text = duo.title, size = Style.size.small, weight = "semibold", indent = 23, right = duo.count and 84 or 0 })
+        if duo.note then flow:Gap(3) flow:Text({ text = duo.note, size = Style.size.small, color = "soft", indent = 23 }) end
+        flow:Close() flow:Gap(10)
+    end
     if Main.welcome and not reviewing and step.quest then
         flow:Open({ fill = "accent", fillAlpha = 0.09, edge = "accent", edgeAlpha = 0.35, pad = 12, padY = 10 })
         flow:Icon("close", 12, "muted", flow.box.width - 12, 1)
@@ -305,12 +341,13 @@ function views.step(flow)
         end
         flow:Close()
     end
-    if G.char.following and not G.char.spot and not reviewing then
+    local picked = G.Duo.Leads() and G.Duo.wanted
+    if (G.char.following or picked) and not G.char.spot and not reviewing then
         flow:Gap(10)
         flow:Open({ pad = 12, padY = 10 })
-        flow:Text({ text = "You're staying with one quest.", size = Style.size.small, color = "soft" })
+        flow:Text({ text = picked and "You're both staying with one quest." or "You're staying with one quest.", size = Style.size.small, color = "soft" })
         flow:Gap(9)
-        flow:Buttons({ { text = Engine.Rests() and "Stop following it" or "Back to the route", icon = "logo", action = Engine.Unfollow } })
+        flow:Buttons({ { text = picked and "Back to the plan" or Engine.Rests() and "Stop following it" or "Back to the route", icon = "logo", action = Engine.Unfollow } })
         flow:Close()
     end
     local passing = not reviewing and G.Safe("on the way", G.Way.Passing, step) or {}

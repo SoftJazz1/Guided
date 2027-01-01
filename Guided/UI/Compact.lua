@@ -50,6 +50,11 @@ function Compact.Point(angle, yards)
             if #parts == 3 then break end
         end
     end
+    local mate = G.Duo.Counts(step)
+    if step.duo == "theirs" then parts = {} end
+    for _, o in ipairs(#parts < 3 and mate or {}) do
+        if o.need > 1 and not o.done then parts[#parts + 1] = Style.Hex("warning") .. ("%d/%d|r"):format(o.have, o.need) break end
+    end
     if G.Nav.Trip() then parts[#parts + 1] = Travel.Plan(step.place)[1].title end
     if yards then parts[#parts + 1] = Travel.YardsText(yards) end
     if #parts == 0 then parts[1] = step.place.map and G.API.MapName(step.place.map) or step.label end
